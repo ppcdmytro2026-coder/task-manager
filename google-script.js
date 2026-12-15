@@ -25,7 +25,7 @@ function doPost(e) {
   try {
     const props = PropertiesService.getScriptProperties(), known = props.getProperty('KEY');
     if (known ? known !== q.key : !q.claim) return answer({ error: 'key' });
-    if (!(q.app >= 2)) return answer({ error: 'script', text: 'вышла новая версия приложения, обнови страницу два раза' });
+    if (!(q.app >= 3)) return answer({ error: 'script', text: 'вышла новая версия приложения, обнови страницу два раза' });
     const book = SpreadsheetApp.getActiveSpreadsheet(), a = q.tg ? telegram(props, q.tg) : sync(book, q);
     if (!known) props.setProperty('KEY', q.key);
     a.sheet = book.getId();
@@ -133,18 +133,23 @@ function evening(loud) {
   if (!r.ok && loud === true) throw { tg: 'Бот не смог написать: ' + r.description };
 }
 
+// Очки задачи: вся задача или уже сделанные подзадачи [id, название, очки, сделано]
+function earned(r) { return r[3] ? Number(r[4]) || 0 : (r[8] || []).reduce((t, s) => t + (s[3] ? Number(s[2]) || 0 : 0), 0); }
+function total(t) { return (Number(t.pts) || 0) + (t.subs || []).reduce((n, s) => n + (Number(s.pts) || 0), 0); }
+function steps(r) { return r[8] ? r[8].filter(s => s[3]).length + ' из ' + r[8].length : ''; }
+
 function report(all, tz, app) {
   const now = new Date(), day = Utilities.formatDate(now, tz, 'yyyy-MM-dd'), week = Number(Utilities.formatDate(now, tz, 'u'));
   const order = all.order || [], tmpl = {};
   Object.keys(all).forEach(k => { if (k.indexOf('t:') === 0) tmpl[k.slice(2)] = all[k]; });
   // День без единой отметки приложение не присылает: тогда список берется из шаблона
   const rows = all['d:' + day] || Object.keys(tmpl).filter(id => !tmpl[id].days || tmpl[id].days.indexOf(week) >= 0)
-    .sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(id => [id, tmpl[id].name, tmpl[id].cat, 0, tmpl[id].pts, '', null, tmpl[id].key ? 1 : 0]);
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(id => [id, tmpl[id].name, tmpl[id].cat, 0, total(tmpl[id]), '', null, tmpl[id].key ? 1 : 0].concat(tmpl[id].subs ? [tmpl[id].subs.map(s => [s.id, s.name, s.pts, 0])] : []));
   const perm = Object.keys(all).filter(k => k.indexOf('p:') === 0).map(k => all[k]);
   const sum = a => a.reduce((t, x) => t + (Number(x) || 0), 0);
-  const got = sum(rows.filter(r => r[3]).map(r => r[4])) + sum(perm.filter(p => p.done === day).map(p => p.pts)), max = sum(rows.map(r => r[4]));
+  const got = sum(rows.map(earned)) + sum(perm.filter(p => p.done === day).map(p => p.pts)), max = sum(rows.map(r => r[4]));
   const main = rows.filter(r => r[7]), left = rows.filter(r => !r[3]), out = [];
-  const part = r => (tmpl[r[0]] || {}).part, short = t => t.length > 80 ? t.slice(0, 78).trim() + '...' : t, list = a => a.map(r => '- ' + short(r[1]));
+  const part = r => (tmpl[r[0]] || {}).part, short = t => t.length > 80 ? t.slice(0, 78).trim() + '...' : t, list = a => a.map(r => '- ' + short(r[1]) + (r[8] ? ': ' + steps(r) : ''));
   out.push('Сегодня ' + got + ' из ' + max + '.' + (main.length ? ' Минимум: ' + main.filter(r => r[3]).length + ' из ' + main.length + (main.every(r => r[3]) ? ', день засчитан.' : '.') : ''));
   if (rows.length && !left.length) out.push('', 'Все дела сделаны.');
   const must = left.filter(r => r[7]), rest = left.filter(r => !r[7] && part(r) !== 'm'), am = left.filter(r => !r[7] && part(r) === 'm').length;
@@ -162,7 +167,7 @@ function report(all, tz, app) {
 function show(book, all, keys) {
   const some = p => keys.some(k => k.indexOf(p) === 0), pick = p => Object.keys(all).filter(k => k.indexOf(p) === 0);
   if (some('d:')) {
-    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number', 'Minimum'];
+    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number', 'Minimum', 'Subtasks'];
     const sh = page(book, 'App_Days', head), from = keys.filter(k => k.indexOf('d:') === 0).sort()[0].slice(2);
     // Дни идут по порядку, поэтому переписывается только хвост с первой измененной даты
     const last = sh.getLastRow(), dates = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];
@@ -171,17 +176,17 @@ function show(book, all, keys) {
     const out = [];
     pick('d:').sort().forEach(k => {
       const d = k.slice(2);
-      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], r[3] ? r[4] || 0 : 0, safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6], !!r[7]]));
+      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], earned(r), safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6], !!r[7], steps(r)]));
     });
     fill(sh, n + 2, out, head.length);
   }
   if (some('t:') || some('p:') || some('order')) {
-    const head = ['Type', 'Task', 'Category', 'Points', 'Created Date', 'Completed Date', 'Notes', 'Due Date', 'Part of Day', 'Minimum'];
+    const head = ['Type', 'Task', 'Category', 'Points', 'Created Date', 'Completed Date', 'Notes', 'Due Date', 'Part of Day', 'Minimum', 'Subtasks'];
     const when = { m: 'Утро', d: 'День', e: 'Вечер' };
     const order = all.order || [], daily = pick('t:').sort((a, b) => order.indexOf(a.slice(2)) - order.indexOf(b.slice(2))).map(k => all[k]);
     const perm = pick('p:').map(k => all[k]).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(b.done || b.created).localeCompare(String(a.done || a.created)));
-    fill(page(book, 'App_Tasks', head), 2, daily.map(t => ['Daily', safe(t.name), safe(t.cat), t.pts, '', '', '', '', when[t.part] || '', !!t.key])
-      .concat(perm.map(p => ['Permanent', safe(p.name), safe(p.cat), p.pts, p.created, p.done || '', safe(p.note), p.due || '', '', ''])), head.length);
+    fill(page(book, 'App_Tasks', head), 2, daily.map(t => ['Daily', safe(t.name), safe(t.cat), total(t), '', '', '', '', when[t.part] || '', !!t.key, safe((t.subs || []).map(s => s.name + ' (' + s.pts + ')').join('; '))])
+      .concat(perm.map(p => ['Permanent', safe(p.name), safe(p.cat), p.pts, p.created, p.done || '', safe(p.note), p.due || '', '', '', ''])), head.length);
   }
   if (some('n:')) {
     const tz = book.getSpreadsheetTimeZone(), when = ms => Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm');
