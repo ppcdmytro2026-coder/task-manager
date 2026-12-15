@@ -332,6 +332,22 @@ textarea.in { resize: none; display: block; line-height: 1.35; }
 }
 .panel.tl { padding: 0; }
 .tl .row:first-child { border-top: 0; }
+
+/* Notes, Google Sheet */
+.icos { display: flex; flex: none; }
+.stack { display: grid; gap: 14px; }
+.thought { white-space: pre-line; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+#draft { min-height: 96px; background: rgba(255, 255, 255, .07); }
+.find { background: var(--panel); }
+#cloud .no, #cloud.bad .ok { display: none; }
+#cloud.bad { color: var(--red); }
+#cloud.bad .no { display: inline; }
+#cloud.run svg { animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .35; } }
+.steps { padding-left: 20px; color: var(--mute); font-size: 15px; line-height: 1.45; }
+.steps li { margin-bottom: 8px; }
+.steps a { color: var(--lime); }
+.btn:disabled { opacity: .6; }
 </style>
 </head>
 <body>
@@ -341,6 +357,7 @@ textarea.in { resize: none; display: block; line-height: 1.35; }
 <main id="view"></main>
 <nav id="tabs" aria-label="Разделы" hidden><div>
 <button data-a="tab" data-t="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="3.5" width="17" height="17" rx="5"/><path pathLength="1" d="M8 12.4l2.8 2.8L16 9.6"/></svg>Сегодня</button>
+<button data-a="tab" data-t="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M4 20l1.2-4.6L16.4 4.2a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path pathLength="1" d="M14 6.6l3.4 3.4"/></svg>Заметки</button>
 <button data-a="tab" data-t="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="12" width="4.4" height="8.5" rx="1.4"/><rect pathLength="1" x="9.8" y="3.5" width="4.4" height="17" rx="1.4"/><rect pathLength="1" x="16.1" y="8" width="4.4" height="12.5" rx="1.4"/></svg>Дашборд</button>
 <button data-a="tab" data-t="arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="5" width="17" height="15.5" rx="4"/><path pathLength="1" d="M3.5 10h17M8 3v4M16 3v4"/></svg>Архив</button>
 <button data-a="tab" data-t="tmpl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="4" width="5" height="5" rx="1.6"/><rect pathLength="1" x="3.5" y="15" width="5" height="5" rx="1.6"/><path pathLength="1" d="M13 6.5h7.5M13 17.5h7.5"/></svg>Шаблон</button>
@@ -503,6 +520,7 @@ const blank = () => ({
   perm: [],     // {id, name, cat, pts, created, done, note}
   days: {},     // date: [[tid, name, cat, ok, max, note, val]]
   permDone: [],
+  notes: [],    // {id, text, at, ed}
   set: { start: 0 }, ui: { period: 30 }, backup: null,
 });
 
@@ -528,6 +546,8 @@ const plural = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return
 const pl = (n, a, b, c) => `${nf(n)} ${plural(n, a, b, c)}`;
 const ptsW = n => pl(n, 'очко', 'очка', 'очков');
 const daysW = n => pl(n, 'день', 'дня', 'дней');
+const TFMT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
+const hm = ms => TFMT.format(new Date(ms));
 const tasksW = n => pl(n, 'задача', 'задачи', 'задач');
 const today = () => ymd(new Date(Date.now() - (S?.set.start || 0) * 36e5));
 const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
@@ -552,6 +572,8 @@ function clean(d) {
   b.template = d.template.filter(t => t?.name).map(t => ({ id: id(t.id), name: str(t.name), cat: cat(t.cat), pts: pts(t.pts), unit: str(t.unit, 10), days: week(t.days) }));
   b.perm = arr(d.perm).filter(p => p?.name).map(perm);
   b.permDone = arr(d.permDone).filter(p => p?.name && date(p.done)).map(perm);
+  const ms = v => Number.isFinite(v) && v > 0 && v < 8e15 ? v : null;
+  b.notes = arr(d.notes).filter(n => str(n?.text).trim()).map(n => ({ id: id(n.id), text: str(n.text, 20000), at: ms(n.at) || Date.now(), ed: ms(n.ed) }));
   for (const k of Object.keys(d.days).sort()) if (date(k)) b.days[k] = arr(d.days[k]).filter(r => Array.isArray(r) && r[1]).map(row);
   if (d.day && date(d.day.date)) b.day = { date: d.day.date, items: arr(d.day.items).filter(i => i?.name).map(i => ({ tid: i.tid == null ? null : id(i.tid), name: str(i.name), cat: cat(i.cat), pts: pts(i.pts), done: !!i.done, note: str(i.note, 5000), val: val(i.val) })) };
   const names = new Set([...arr(d.cats).map(c => str(Array.isArray(c) ? c[0] : c, 40)), ...[...b.template, ...b.perm].map(t => t.cat)].filter(Boolean));
@@ -571,11 +593,13 @@ function save(keepUndo) {
   if (undoFn && !keepUndo) hideToast(); // "Undo" must not roll back what was done after it
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('Не получилось сохранить: память браузера недоступна или заполнена'); }
+  Link.plan();
 }
 
 const I = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.6 4.6L19 7.4"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 19a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 19z"/><path class="ok" d="M9.5 14.2l1.9 1.9 3.4-3.6"/><path class="no" d="M12 10.8v3M12 16.4v.1"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>',
   grip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>',
@@ -693,8 +717,9 @@ const V = {
     const st = dayStat(S.day.date), str = streaks(), items = S.day.items;
     const title = cap(fmt(S.day.date, { weekday: 'long' })) + ', ' + fmt(S.day.date, { day: 'numeric', month: 'long' });
     const n = Object.keys(S.days).length, old = S.backup ? diff(S.backup, S.day.date) : Infinity;
-    return `<section class="panel hero" id="hero"><div class="top"><h1>${title}</h1><button class="ico" data-a="settings" aria-label="Настройки">${I.gear}</button></div><div id="sum">${summary(st)}</div></section>
-      ${n >= 7 && old >= 14 ? panel(1, `<div class="note"><strong>${S.backup ? `Копии не было ${daysW(old)}` : 'Сделай первую копию'}</strong>Данные хранятся только на этом телефоне. Если удалить иконку приложения, они пропадут.</div><div style="height:12px"></div>${btn('export', 'Сохранить копию')}`) : ''}
+    return `<section class="panel hero" id="hero"><div class="top"><h1>${title}</h1><span class="icos">${Link.on ? `<button class="ico" id="cloud" data-a="link">${I.cloud}</button>` : ''}<button class="ico" data-a="settings" aria-label="Настройки">${I.gear}</button></span></div><div id="sum">${summary(st)}</div></section>
+      ${Link.on && Link.err && Date.now() - Link.at > 2 * 864e5 ? panel(1, `<div class="note"><strong>Данные давно не записывались в таблицу</strong>${esc(Link.err)}</div><div style="height:12px"></div>${btn('link', 'Проверить')}`)
+        : !Link.on && n >= 7 && old >= 14 ? panel(1, `<div class="note"><strong>${S.backup ? `Копии не было ${daysW(old)}` : 'Защити данные'}</strong>Сейчас они хранятся только на этом устройстве. Если удалить иконку приложения, они пропадут.</div><div style="height:12px"></div>${btn('link', 'Подключить Google Таблицу', 'f shine')}${btn('export', 'Сохранить копию')}`) : ''}
       ${panel(1, `<div class="head"><h2>Ежедневные</h2><span class="num" id="cnt">${st.done}/${items.length}</span></div>
       ${items.length ? `<ul class="list">${items.map((i, k) => `<li class="row${i.done ? ' on' : ''}" data-n="${k}"><button class="hit" data-a="tick" role="checkbox" aria-checked="${i.done}">${box()}<span class="txt"><strong>${esc(i.name)}</strong><span class="sub">${sub(i, str.get(keyOf(pack(i)))?.cur || 0)}</span></span><span class="num">${nf(i.pts)}</span></button><button class="more" data-a="item" aria-label="Заметка: ${esc(i.name)}">${I.more}</button></li>`).join('')}</ul>`
         : '<div class="pad"><strong>На сегодня ничего нет</strong>Добавь повторяющиеся дела во вкладке «Шаблон», и они будут появляться здесь каждый день.</div>'}`, 'flush')}
@@ -702,6 +727,8 @@ const V = {
       ${S.perm.length ? `<ul class="list gold">${S.perm.map(p => `<li class="row${p.done ? ' on' : ''}" data-id="${p.id}"><button class="hit" data-a="tickPerm" role="checkbox" aria-checked="${!!p.done}">${box(1)}<span class="txt"><strong>${esc(p.name)}</strong><span class="sub">${permSub(p)}</span></span><span class="num">${nf(p.pts)}</span></button><button class="more" data-a="editPerm" aria-label="Изменить: ${esc(p.name)}">${I.more}</button></li>`).join('')}</ul>`
         : '<div class="pad"><strong>Постоянных задач нет</strong>Это разовые дела без даты: висят здесь, пока не закроешь.</div>'}`, 'flush')}`;
   },
+
+  notes: () => notesView(),
 
   dash() {
     const P = S.ui.period, dates = closed(P);
@@ -917,7 +944,7 @@ function render(keep) {
   if (S) {
     $('#hero')?.classList.toggle('full', isFull());
     $$('#tabs button').forEach(b => b.dataset.t === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-    Sky.set(dayShare());
+    Sky.set(dayShare()); Link.show();
   }
   $$('.scope').forEach(el => seen.observe(el));
   scrollTo({ top: keep ? y : 0, behavior: 'instant' });
@@ -925,7 +952,7 @@ function render(keep) {
 const dlg = $('#dlg');
 let onSubmit = null;
 function sheet(html, submit) {
-  onSubmit = submit || null; hideTip();
+  keepNote(); onSubmit = submit || null; hideTip();
   if (dlg.contains($('#toast'))) document.body.append($('#toast'));
   dlg.innerHTML = `<form class="sheet" novalidate>${html}</form>`;
   const h = $('h2', dlg); if (h) { h.id = 'dh'; dlg.setAttribute('aria-labelledby', 'dh'); }
@@ -937,7 +964,7 @@ let downOut = false; // a drag that starts inside and ends outside must not clos
 dlg.addEventListener('pointerdown', e => { downOut = e.target === dlg; });
 dlg.addEventListener('click', e => { if (e.target === dlg && downOut) shut(); });
 dlg.addEventListener('submit', e => { e.preventDefault(); if (onSubmit) onSubmit(e.target); });
-dlg.addEventListener('close', () => { onSubmit = null; tick(); });
+dlg.addEventListener('close', () => { keepNote(); onSubmit = null; tick(); });
 let tt;
 function hideToast() { undoFn = null; $('#toast').classList.remove('show'); }
 function toast(text, undo) {
@@ -1001,14 +1028,15 @@ function taskForm(t) {
   });
 }
 function permForm(p) {
-  sheet(`<div class="top"><h2>${p ? 'Постоянная задача' : 'Новая постоянная задача'}</h2>${closeBtn}</div>
+  sheet(`<div class="top"><h2>${p?.id ? 'Постоянная задача' : 'Новая постоянная задача'}</h2>${closeBtn}</div>
     ${nameField(p?.name || '', 'Что нужно сделать')}${catField(p?.cat || S.cats[0][0])}${ptsField(p?.pts ?? 10)}${noteField(p?.note || '')}
-    ${submitBtn(p ? 'Сохранить' : 'Добавить')}${p ? btn('delPerm', 'Удалить задачу', 'bad', `data-id="${p.id}"`) : ''}`,
+    ${submitBtn(p?.id ? 'Сохранить' : 'Добавить')}${p?.id ? btn('delPerm', 'Удалить задачу', 'bad', `data-id="${p.id}"`) : ''}`,
   f => {
     const r = readForm(f); if (!r) return;
-    const x = { ...r, note: f.note.value.trim() }, old = p && [...S.perm, ...S.permDone].find(q => q.id === p.id);
+    const x = { ...r, note: f.note.value.trim() }, old = p?.id && [...S.perm, ...S.permDone].find(q => q.id === p.id);
     if (old) Object.assign(old, x); else S.perm.push({ id: uid(), ...x, created: S.day.date, done: null });
     save(); shut(); render(true);
+    if (p && !p.id) toast('Задача добавлена в «Сегодня», заметка осталась');
   });
 }
 const parseNum = s => { const n = parseFloat(String(s).replace(',', '.').replace(/[^\d.-]/g, '')); return Number.isFinite(n) ? n : null; };
@@ -1061,9 +1089,12 @@ function settings() {
   sheet(`<div class="top"><h2>Настройки</h2>${closeBtn}</div>
     <label class="f1"><span>Новый день начинается в</span><select class="in" id="ds">${[0, 1, 2, 3, 4, 5].map(h => `<option value="${h}"${h === S.set.start ? ' selected' : ''}>${pad(h)}:00</option>`).join('')}</select></label>
     <p>Если отмечаешь вечерние дела после полуночи, поставь, например, 03:00.</p><hr>
+    <h2 style="font-size:18px;margin-bottom:6px">Google Таблица</h2>
+    <p>${Link.on ? (Link.err ? `<span class="down">${esc(Link.err)}</span>` : 'Подключена: все изменения записываются сами.') : 'Не подключена: данные хранятся только на этом устройстве и пропадут, если удалить иконку приложения.'}</p>
+    ${btn('link', Link.on ? 'Открыть подключение' : 'Подключить таблицу', Link.on ? 'draw' : 'f shine')}<hr>
     <h2 style="font-size:18px;margin-bottom:6px">Резервная копия</h2>
-    <p>Данные хранятся только на этом устройстве и пропадут, если удалить иконку приложения. ${b ? `Последняя копия: ${dLong(b)}.` : 'Копий еще не было.'}</p>
-    ${btn('export', 'Сохранить копию', 'f shine')}${btn('copy', 'Скопировать текстом')}${btn('import', 'Загрузить из файла')}${btn('paste', 'Вставить текстом')}${btn('wipe', 'Удалить все данные', 'bad')}`);
+    <p>${b ? `Последняя копия: ${dLong(b)}.` : 'Копий еще не было.'}</p>
+    ${btn('export', 'Сохранить копию')}${btn('copy', 'Скопировать текстом')}${btn('import', 'Загрузить из файла')}${btn('paste', 'Вставить текстом')}${btn('wipe', 'Удалить все данные', 'bad')}`);
   $('#ds').addEventListener('change', e => { S.set.start = +e.target.value; save(); render(true); });
 }
 
@@ -1086,12 +1117,12 @@ function load(text) {
   try { d = clean(JSON.parse(text.trim().replace(/^﻿/, ''))); } catch (e) { return toast('Это не файл данных Task Manager. Нужен .json из копии приложения'); }
   const put = () => {
     const before = S && JSON.stringify(S);
-    S = d; tab = 'today'; hideToast(); rollover(); save(); shut(); render();
+    S = d; tab = 'today'; hideToast(); if (Link.on) Link.newBase(); rollover(); save(); shut(); render();
     const text = `Загружено: ${tasksW(S.template.length)} в шаблоне, ${daysW(Object.keys(S.days).length)} в архиве`;
     toast(text, before && (() => { S = JSON.parse(before); save(); render(); }));
     navigator.storage?.persist?.();
   };
-  if (S && (S.template.length || Object.keys(S.days).length)) ask('Заменить данные?', `Сейчас в приложении: ${tasksW(S.template.length)} в шаблоне и ${daysW(Object.keys(S.days).length)} в архиве. Они будут заменены данными из файла.`, 'Заменить', put);
+  if (S && (S.template.length || Object.keys(S.days).length)) ask('Заменить данные?', `Сейчас в приложении: ${tasksW(S.template.length)} в шаблоне и ${daysW(Object.keys(S.days).length)} в архиве. Они будут заменены данными из файла.${Link.on ? ' Подключена Google Таблица: то, что записано в ней, добавится к данным из файла.' : ''}`, 'Заменить', put);
   else put();
 }
 const picker = $('#file');
@@ -1104,14 +1135,14 @@ function startView() {
   if ('standalone' in navigator && !installed && !goBrowser) return `<section class="panel start"><h1>Добавь приложение на экран <span class="ul">«Домой»</span></h1>
     <ol><li>Нажми <b>«Поделиться»</b> в Safari. Если кнопки не видно, она в меню <b>«…»</b>.</li><li>Выбери <b>«На экран „Домой“»</b> и нажми <b>«Добавить»</b>.</li><li>Открой Task Manager с новой иконки и загрузи данные уже там.</li></ol>
     <p>У Safari и у приложения с иконки <span class="mk">память разная</span>, поэтому данные загружай после установки.</p>${btn('browser', 'Продолжить в браузере')}</section>`;
-  return `<section class="panel start"><h1>Каждый день начинается <span class="ul">с ночи</span></h1><p>Отмечай дела, набирай очки, и <span class="mk">луна на фоне сменится солнцем</span>. Загрузи файл с данными из таблицы: шаблон, архив и постоянные задачи появятся сразу.</p>
-    ${btn('import', 'Выбрать файл', 'f shine')}${btn('paste', 'Вставить текстом')}${btn('zero', 'Начать с нуля')}</section>`;
+  return `<section class="panel start"><h1>Каждый день начинается <span class="ul">с&nbsp;ночи</span></h1><p>Отмечай дела, набирай очки, и <span class="mk">луна на фоне сменится солнцем</span>. Выбери файл с данными или подключи Google Таблицу, если уже делал это на другом устройстве.</p>
+    ${btn('import', 'Выбрать файл', 'f shine')}${btn('link', 'Подключить таблицу')}${btn('paste', 'Вставить текстом')}${btn('zero', 'Начать с нуля')}</section>`;
 }
 
 /* ---------- Actions ---------- */
 const rowId = el => el.closest('[data-id]').dataset.id;
 const A = {
-  tab(el) { if (tab === el.dataset.t) return scrollTo({ top: 0, behavior: REDUCE.matches ? 'instant' : 'smooth' }); tab = el.dataset.t; archMonths = 6; render(); },
+  tab(el) { if (tab === el.dataset.t) { if (tab === 'notes') $('#draft').focus({ preventScroll: true }); return scrollTo({ top: 0, behavior: REDUCE.matches ? 'instant' : 'smooth' }); } noteQ = ''; tab = el.dataset.t; archMonths = 6; render(); },
   close: shut, settings, reload() { location.reload(); }, browser() { goBrowser = true; render(); },
   zero() { S = blank(); rollover(); save(); tab = 'tmpl'; render(); navigator.storage?.persist?.(); },
   undo() { const f = undoFn; hideToast(); f?.(); },
@@ -1179,9 +1210,9 @@ const A = {
   async copy() { try { await navigator.clipboard.writeText(rawData()); saved('Данные скопированы. Вставь их в заметку и сохрани'); } catch (e) { toast('Не получилось скопировать'); } },
   paste() { sheet(`<div class="top"><h2>Вставить данные</h2>${closeBtn}</div><p>Скопируй все содержимое файла .json и вставь сюда.</p><label class="f1"><textarea class="in" name="t" rows="6" aria-label="Данные" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea></label>${submitBtn('Загрузить')}`, f => load(f.t.value)); },
   wipe() {
-    ask('Удалить все данные?', 'Шаблон, архив и постоянные задачи будут удалены с этого устройства. Вернуть их можно только из резервной копии.', 'Удалить все', () => {
-      const before = JSON.stringify(S); localStorage.removeItem(KEY); S = null; shut(); render(); Sky.set(0);
-      toast('Данные удалены', () => { S = JSON.parse(before); save(); tab = 'today'; render(); });
+    ask('Удалить все данные?', Link.on ? 'Задачи, архив и заметки будут удалены с этого устройства, таблица отключится. В самой таблице данные останутся.' : 'Задачи, архив и заметки будут удалены с этого устройства. Вернуть их можно только из резервной копии.', 'Удалить все', () => {
+      const before = JSON.stringify(S), relink = Link.on ? Link.forget() : null; localStorage.removeItem(KEY); S = null; shut(); render(); Sky.set(0);
+      toast('Данные удалены', () => { S = JSON.parse(before); relink?.(); save(); tab = 'today'; render(); });
     }, true);
   },
 };
@@ -1234,11 +1265,261 @@ document.addEventListener('keydown', e => {
   saveOrder(); g.focus();
 });
 
+
+/* ---------- Google Sheet: the same data on every device ----------
+   The state is cut into records (a task, a day, a note). The phone keeps the records as they were at the last
+   exchange (base), so it knows what changed here and what changed in the sheet, and joins both sides. */
+const GAS = "// Task Manager: связь приложения с Google Таблицей.\n// Скрипт пишет только в листы App_Days, App_Tasks, App_Notes и App_Sync, остальные листы не трогает.\n// Ключ ниже - пароль к твоим данным: не публикуй этот текст.\nconst KEY = '{{KEY}}';\nconst SHEET_ID = '{{ID}}';\n\nfunction doGet() {\n  return ContentService.createTextOutput('Скрипт Task Manager работает. Скопируй адрес этой страницы в приложение.');\n}\n\nfunction doPost(e) {\n  let q;\n  try { q = JSON.parse(e.postData.contents); } catch (x) { return answer({ error: 'format' }); }\n  if (!q || q.key !== KEY) return answer({ error: 'key' });\n  const lock = LockService.getScriptLock();\n  if (!lock.tryLock(20000)) return answer({ error: 'busy' });\n  try { return answer(sync(q)); }\n  catch (x) { return answer({ error: 'script', text: String(x) }); }\n  finally { lock.releaseLock(); }\n}\n\nfunction answer(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// App_Sync: строка на запись - имя, номер версии, содержимое (до трех ячеек по 45 000 знаков)\nconst PART = 45000, PARTS = 3;\n\nfunction sync(q) {\n  const book = SpreadsheetApp.openById(SHEET_ID);\n  let sh = book.getSheetByName('App_Sync');\n  if (!sh) {\n    sh = book.insertSheet('App_Sync', book.getNumSheets());\n    sh.getRange(1, 1, 1, 2 + PARTS).setValues([['key', 'rev', 'data', 'data2', 'data3']]);\n    sh.getRange('A:A').setNumberFormat('@');\n    sh.getRange('C:E').setNumberFormat('@');\n    sh.hideSheet();\n  }\n  const last = sh.getLastRow();\n  const rows = last > 1 ? sh.getRange(2, 1, last - 1, 2 + PARTS).getValues().map(r => r.map(String)) : [];\n  const rev = rows.reduce((m, r) => Math.max(m, Number(r[1]) || 0), 0);\n  const text = r => r.slice(2).join('');\n\n  // В таблице есть то, чего приложение еще не видело: сначала отдаем это, ничего не записывая\n  if (q.rev !== rev) {\n    const reset = q.rev > rev, records = {};\n    rows.forEach(r => { if (reset || Number(r[1]) > q.rev) records[r[0]] = text(r) || null; });\n    return { v: 1, rev: rev, reset: reset, records: records };\n  }\n  const keys = Object.keys(q.changes || {});\n  if (!keys.length) return { v: 1, rev: rev, saved: true };\n\n  const at = {};\n  rows.forEach((r, i) => { at[r[0]] = i; });\n  const touched = [];\n  keys.forEach(k => {\n    const s = q.changes[k] === null ? '' : String(q.changes[k]);\n    if (s.length > PART * PARTS) throw new Error('Слишком длинная запись: ' + k);\n    const row = [k, rev + 1];\n    for (let i = 0; i < PARTS; i++) row.push(s.slice(i * PART, (i + 1) * PART));\n    if (at[k] === undefined) { at[k] = rows.length; rows.push(row); } else rows[at[k]] = row;\n    touched.push(at[k]);\n  });\n  room(sh, rows.length + 1);\n  if (touched.length > 15) sh.getRange(2, 1, rows.length, 2 + PARTS).setValues(rows);\n  else touched.forEach(i => sh.getRange(i + 2, 1, 1, 2 + PARTS).setValues([rows[i]]));\n\n  const all = {};\n  rows.forEach(r => { const s = text(r.map(String)); if (s) all[r[0]] = JSON.parse(s); });\n  let view = '';\n  try { show(book, all, keys); } catch (x) { view = String(x); } // данные уже записаны, не обновился только вид\n  SpreadsheetApp.flush();\n  return { v: 1, rev: rev + 1, saved: true, view: view };\n}\n\n// Листы для чтения: заполняются заново из App_Sync, правки в них приложение не видит\nfunction show(book, all, keys) {\n  const some = p => keys.some(k => k.indexOf(p) === 0), pick = p => Object.keys(all).filter(k => k.indexOf(p) === 0);\n  if (some('d:')) {\n    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number'];\n    const sh = page(book, 'App_Days', head), from = keys.filter(k => k.indexOf('d:') === 0).sort()[0].slice(2);\n    // Дни идут по порядку, поэтому переписывается только хвост с первой измененной даты\n    const last = sh.getLastRow(), dates = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];\n    let n = 0;\n    while (n < dates.length && dates[n][0] < from) n++;\n    const out = [];\n    pick('d:').sort().forEach(k => {\n      const d = k.slice(2);\n      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], r[3] ? r[4] || 0 : 0, safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6]]));\n    });\n    fill(sh, n + 2, out, head.length);\n  }\n  if (some('t:') || some('p:') || some('order')) {\n    const head = ['Type', 'Task', 'Category', 'Points', 'Created Date', 'Completed Date', 'Notes'];\n    const order = all.order || [], daily = pick('t:').sort((a, b) => order.indexOf(a.slice(2)) - order.indexOf(b.slice(2))).map(k => all[k]);\n    const perm = pick('p:').map(k => all[k]).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(b.done || b.created).localeCompare(String(a.done || a.created)));\n    fill(page(book, 'App_Tasks', head), 2, daily.map(t => ['Daily', safe(t.name), safe(t.cat), t.pts, '', '', ''])\n      .concat(perm.map(p => ['Permanent', safe(p.name), safe(p.cat), p.pts, p.created, p.done || '', safe(p.note)])), head.length);\n  }\n  if (some('n:')) {\n    const tz = book.getSpreadsheetTimeZone(), when = ms => Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm');\n    const notes = pick('n:').map(k => all[k]).sort((a, b) => b.at - a.at);\n    fill(page(book, 'App_Notes', ['Date', 'Note']), 2, notes.map(x => [when(x.at), safe(x.text)]), 2);\n  }\n}\n\nfunction page(book, name, head) {\n  let sh = book.getSheetByName(name);\n  if (!sh) {\n    sh = book.insertSheet(name, book.getNumSheets());\n    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#d9eaf7');\n    sh.setFrozenRows(1);\n    if (name === 'App_Tasks') sh.getRange('E:F').setNumberFormat('yyyy-mm-dd');\n    if (name === 'App_Days') sh.getRange('A:A').setNumberFormat('yyyy-mm-dd');\n    if (name === 'App_Notes') { sh.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm'); sh.setColumnWidth(2, 700); sh.getRange('B:B').setWrap(true); }\n  }\n  return sh;\n}\n\nfunction fill(sh, row, data, width) {\n  const last = sh.getLastRow();\n  if (last >= row) sh.getRange(row, 1, last - row + 1, width).clearContent();\n  if (!data.length) return;\n  room(sh, row + data.length);\n  sh.getRange(row, 1, data.length, width).setValues(data);\n}\n\nfunction room(sh, need) {\n  const max = sh.getMaxRows();\n  if (max < need) sh.insertRowsAfter(max, need - max + 300);\n}\n\n// Текст, похожий на формулу, остается текстом\nfunction safe(s) {\n  s = String(s === null || s === undefined ? '' : s);\n  return /^[=+\\-@']/.test(s) ? \"'\" + s : s;\n}\n";
+const LINK = KEY + '.link', BASE = KEY + '.base';
+const Link = (() => {
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  let link = read(LINK) || {}, base = read(BASE) || { rev: 0, map: {} };
+  let timer, running = false, again = false, err = '';
+  const on = () => !!link.url;
+  const keep = () => { try { localStorage.setItem(LINK, JSON.stringify(link)); } catch (e) { /* full */ } };
+  const keepBase = () => { try { localStorage.setItem(BASE, JSON.stringify(base)); } catch (e) { /* full: the next exchange joins everything again */ } };
+
+  /* Old days and notes are kept in the base as a short print of the text, or the memory of the phone would hold them twice */
+  const print = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return '#' + (b >>> 0).toString(36) + '.' + (a >>> 0).toString(36) + '.' + s.length; };
+  const sig = s => s[0] === '#' ? s : print(s);
+  const eq = (a, b) => a === b || (!!a && !!b && (a[0] === '#') !== (b[0] === '#') && sig(a) === sig(b));
+  const compact = m => { const old = 'd:' + shift(S.day.date, -14), o = {}; for (const k in m) o[k] = k.startsWith('n:') || (k.startsWith('d:') && k < old) ? sig(m[k]) : m[k]; return o; };
+
+  /* --- state <-> records --- */
+  const rowKey = r => r[0] || '~' + r[1];
+  const obj = (o, f) => JSON.stringify(Object.fromEntries(f.map(k => [k, o[k] ?? null])));
+  const TF = ['name', 'cat', 'pts', 'unit', 'days'], PF = ['name', 'cat', 'pts', 'created', 'done', 'note'], NF2 = ['text', 'at', 'ed'];
+  function toMap() {
+    const m = {};
+    for (const t of S.template) m['t:' + t.id] = obj(t, TF);
+    if (S.template.length) m.order = JSON.stringify(S.template.map(t => t.id));
+    for (const p of [...S.perm, ...S.permDone]) m['p:' + p.id] = obj(p, PF);
+    for (const n of S.notes) m['n:' + n.id] = obj(n, NF2);
+    for (const d in S.days) m['d:' + d] = JSON.stringify(S.days[d]);
+    const k = 'd:' + S.day.date; // an untouched day is the same on every device: nothing to send
+    if (S.day.items.length && (base.map[k] || S.day.items.some(i => i.done || i.note || i.val != null))) m[k] = JSON.stringify(S.day.items.map(pack));
+    m.cats = JSON.stringify(S.cats.map(c => c[0]));
+    m.set = JSON.stringify(S.set);
+    return m;
+  }
+  function fromMap(m) {
+    const p = k => JSON.parse(m[k]), of = x => Object.keys(m).filter(k => k.startsWith(x)), id = k => k.slice(2);
+    const order = m.order ? p('order') : [], at = i => { const n = order.indexOf(i); return n < 0 ? 1e6 : n; };
+    const all = of('p:').map(k => ({ id: id(k), ...p(k) })), t = S.day.date, days = {};
+    for (const k of of('d:')) if (id(k) !== t) days[id(k)] = p(k);
+    const next = clean({
+      app: 'task-manager', cats: m.cats ? p('cats') : [], set: m.set ? p('set') : S.set, ui: S.ui, backup: S.backup,
+      template: of('t:').map(k => ({ id: id(k), ...p(k) })).sort((a, b) => at(a.id) - at(b.id)),
+      perm: all.filter(x => !x.done || x.done >= t), permDone: all.filter(x => x.done && x.done < t),
+      notes: of('n:').map(k => ({ id: id(k), ...p(k) })), days,
+      day: { date: t, items: m['d:' + t] ? p('d:' + t).map(unpack).map(i => ({ ...i, pts: i.pts ?? 0 })) : S.day.items },
+    });
+    S = next; syncToday();
+  }
+
+  /* --- joining: b = before, l = here, r = in the sheet --- */
+  const field = (b, l, r) => { const [x, y, z] = [b, l, r].map(v => JSON.stringify(v ?? null)); return y === x ? r : l; };
+  function list(b, l, r) { const was = new Set(b), here = new Set(l), there = new Set(r); return [...l.filter(x => there.has(x) || !was.has(x)), ...r.filter(x => !here.has(x) && !was.has(x))]; }
+  function dayRows(b, l, r) {
+    const mk = a => new Map((a || []).map(x => [rowKey(x), x])), B = mk(b), L = mk(l), R = mk(r), out = [];
+    for (const k of new Set([...L.keys(), ...R.keys()])) {
+      const x = B.get(k), y = L.get(k), z = R.get(k), same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
+      if (y && z) { const o = x || [y[0], z[1], z[2], 0, z[4], '', null]; out.push(y.map((v, i) => field(o[i], v, z[i]))); }
+      else if (y ? !(x && same(x, y)) : !(x && same(x, z))) out.push(y || z);
+    }
+    return out;
+  }
+  function join(b, l, r) {
+    const out = {};
+    for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) {
+      const x = b[k], y = l[k], z = r[k];
+      let v;
+      if (eq(y, z) || eq(z, x)) v = y; else if (eq(y, x)) v = z;
+      else if (y === undefined || z === undefined) v = y ?? z; // changed on one side, deleted on the other: keep it
+      else {
+        const [p, q, s] = [(x?.[0] === '#' ? undefined : x) ?? (k === 'set' ? '{"start":0}' : undefined), y, z].map(j => j && JSON.parse(j));
+        if (k.startsWith('d:')) v = JSON.stringify(dayRows(p, q, s));
+        else if (Array.isArray(q)) v = JSON.stringify(p ? list(p, q, s) : list([], s, q));
+        else {
+          const o = {}; for (const f in q) o[f] = p ? field(p[f], q[f], s[f]) : s[f] ?? q[f]; // no common past: the sheet is right
+          if (k.startsWith('n:') && q.text !== s.text && (!p || (q.text !== p.text && s.text !== p.text))) out['n:' + uid()] = p ? z : y; // one thought rewritten twice: both stay
+          v = JSON.stringify(o);
+        }
+      }
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+
+  /* --- exchange --- */
+  async function post(body, to = link) {
+    let r, t;
+    // text/plain keeps the browser from asking Google for a permission that Apps Script can't give
+    try { r = await fetch(to.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: to.key, ...body }), redirect: 'follow', signal: AbortSignal.timeout?.(45000) }); t = await r.text(); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'Нет интернета. Данные запишутся, когда он появится' : 'Google не отвечает. Проверь интернет и что доступ к скрипту - «Все» (Anyone)'); }
+    let a; try { a = JSON.parse(t); } catch (e) { throw new Error('Google вернул страницу вместо данных. Проверь, что доступ к скрипту - «Все» (Anyone)'); }
+    if (a.error === 'key') throw new Error('Ключ не подошел. Вставь в Google скрипт, скопированный на этом устройстве, и сделай новое развертывание');
+    if (a.error === 'busy') throw new Error('Таблица занята. Попробую еще раз');
+    if (a.error) throw new Error('Ошибка скрипта: ' + (a.text || a.error));
+    return a;
+  }
+  const changes = m => { const c = {}; for (const k of new Set([...Object.keys(m), ...Object.keys(base.map)])) if (!eq(m[k], base.map[k])) c[k] = m[k] ?? null; return c; };
+  async function run(force) {
+    if (!on() || !S) return;
+    if (running) { again = true; return; }
+    if (busy()) return plan(3000);
+    running = true; again = false; show();
+    try {
+      for (let i = 0; i < 6; i++) {
+        const mine = toMap(), ch = changes(mine), n = Object.keys(ch).length;
+        if (!n && i && !force) break;
+        const a = await post({ rev: base.rev, changes: ch });
+        if (!on() || !S) return;
+        if (a.saved) { base = { rev: a.rev, map: n ? compact(mine) : base.map, at: Date.now() }; keepBase(); break; }
+        // The sheet is ahead: join, then send what is left
+        while (busy()) await new Promise(f => setTimeout(f, 700));
+        if (!on() || !S) return;
+        const old = a.reset ? {} : base.map, theirs = { ...old };
+        for (const k in a.records) if (a.records[k] === null) delete theirs[k]; else theirs[k] = a.records[k];
+        const here = toMap(), sum = join(old, here, theirs);
+        base = { rev: a.rev, map: compact(theirs), at: Date.now() };
+        if (Object.keys({ ...sum, ...here }).some(k => sum[k] !== here[k])) { if (undoFn) hideToast(); fromMap(sum); save(); render(true); }
+        keepBase(); force = false;
+      }
+      err = '';
+    } catch (e) { err = e.message; plan(60000); }
+    finally { running = false; show(); if (again) plan(300); }
+  }
+  function plan(ms = 2500) { if (!on()) return; clearTimeout(timer); timer = setTimeout(run, ms); }
+
+  /* --- what the person sees --- */
+  const when = () => !base.at ? 'еще не было' : ymd(new Date(base.at)) === ymd(new Date()) ? `сегодня в ${hm(base.at)}` : `${dLong(ymd(new Date(base.at)))} в ${hm(base.at)}`;
+  function show() {
+    const b = $('#cloud');
+    if (b) { b.className = 'ico' + (err ? ' bad' : running ? ' run' : ''); b.setAttribute('aria-label', 'Google Таблица: ' + (err || (running ? 'записываю' : 'сохранено ' + when()))); }
+    const s = $('#lstate'); if (s) s.innerHTML = state();
+  }
+  const state = () => running ? 'Записываю...' : err ? `<span class="down">${esc(err)}</span><br>Последняя запись: ${when()}` : `Последняя запись: <b>${when()}</b>`;
+  const code = () => 'tm1.' + btoa(JSON.stringify([link.url, link.key, link.sheet || '']));
+  const sheetId = s => (String(s).match(/\/spreadsheets\/d\/([\w-]{20,})/) || String(s).match(/^([\w-]{30,})$/) || [])[1];
+  const goodUrl = s => /^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]+\/exec$/.test(s);
+  function form() {
+    if (on()) {
+      sheet(`<div class="top"><h2>Google Таблица</h2>${closeBtn}</div><p id="lstate">${state()}</p>
+        <p>Отметки, задачи и заметки записываются сами через несколько секунд после изменения. Смотреть их можно на листах App_Days, App_Tasks и App_Notes. Правки в этих листах приложение не увидит.</p>
+        ${btn('linkNow', 'Записать сейчас', 'f shine')}${btn('linkOpen', 'Открыть таблицу')}<hr>
+        <h2 style="font-size:18px;margin-bottom:6px">Второе устройство</h2><p>Скопируй код и вставь его в приложении на другом устройстве: Настройки, «Google Таблица». Код открывает доступ к твоим данным, никому его не отправляй.</p>
+        ${btn('linkCode', 'Скопировать код подключения')}${btn('linkOff', 'Отключить таблицу', 'bad')}`);
+      return;
+    }
+    sheet(`<div class="top"><h2>Подключить Google Таблицу</h2>${closeBtn}</div>
+      <p>Уже подключал на другом устройстве? Сразу вставь код подключения в последнее поле.</p>
+      <label class="f1"><span>1. Ссылка на твою таблицу</span><input class="in" name="sheet" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/..." value="${link.sheet ? `https://docs.google.com/spreadsheets/d/${esc(link.sheet)}/edit` : ''}"></label>
+      <div class="f1"><span>2. Скрипт для Google</span>${btn('linkCopy', 'Скопировать скрипт')}</div>
+      <div class="f1"><span>3. Вставь его в Google</span><ol class="steps"><li>Открой <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">новый проект Apps Script</a>, удали все из редактора, вставь скрипт и нажми на значок дискеты.</li><li>Deploy (Начать развертывание), New deployment (Новое развертывание), шестеренка, Web app (Веб-приложение).</li><li>Execute as (Запуск от имени): <b>Me (От моего имени)</b>. Who has access (У кого есть доступ): <b>Anyone (Все)</b>.</li><li>Нажми Deploy и разреши доступ. Google предупредит, что приложение не проверено: это твой скрипт, нажми Advanced (Дополнительные настройки) и перейди к проекту.</li><li>Скопируй адрес Web app, он заканчивается на /exec.</li></ol></div>
+      <label class="f1"><span>4. Адрес Web app <small>или код подключения</small></span><input class="in" name="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      ${submitBtn('Подключить')}`, connect);
+  }
+  async function connect(f) {
+    const s = f.url.value.trim();
+    let to = null;
+    if (s.startsWith('tm1.')) { try { const [u, k, i] = JSON.parse(atob(s.slice(4))); if (goodUrl(u) && k) to = { url: u, key: k, sheet: i }; } catch (e) { /* below */ } if (!to) return toast('Код скопирован не полностью. Скопируй его еще раз'); }
+    else if (goodUrl(s)) { if (!link.key) return toast('Сначала скопируй скрипт на шаге 2: в нем ключ этого устройства'); to = { ...link, url: s }; }
+    else return toast('Нужен адрес, который начинается с https://script.google.com и заканчивается на /exec');
+    const b = $('.btn.f', f); b.disabled = true; b.textContent = 'Проверяю связь...';
+    try { await post({ rev: -1, changes: {} }, to); }
+    catch (e) { b.disabled = false; b.textContent = 'Подключить'; return toast(e.message); }
+    const first = !S;
+    if (first) { S = blank(); rollover(); }
+    link = to; base = { rev: 0, map: {} }; keep(); keepBase(); save(); shut();
+    if (first) { tab = 'today'; render(); }
+    await run(true); render(true);
+    toast(err || 'Таблица подключена, данные записаны'); navigator.storage?.persist?.();
+  }
+  function copyScript() {
+    const id = sheetId($('[name=sheet]', dlg).value.trim());
+    if (!id) { $('[name=sheet]', dlg).focus(); return toast('Вставь ссылку на таблицу: она начинается с https://docs.google.com/spreadsheets'); }
+    if (!link.key) link.key = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+    link.sheet = id; keep();
+    copyText(GAS.replace('{{KEY}}', link.key).replace('{{ID}}', id), 'Скрипт скопирован. Теперь шаг 3');
+  }
+  function forget() { const was = [link, base]; clearTimeout(timer); link = {}; base = { rev: 0, map: {} }; err = ''; localStorage.removeItem(LINK); localStorage.removeItem(BASE); return () => { [link, base] = was; keep(); keepBase(); plan(); }; }
+  return {
+    plan, run, form, copyScript, forget, show,
+    get on() { return on(); }, get at() { return base.at; }, get err() { return err; }, get state() { return { link, base, running, err }; },
+    newBase() { base = { rev: 0, map: {} }; keepBase(); },
+    code: () => copyText(code(), 'Код скопирован. Вставь его на другом устройстве'),
+    open() { if (link.sheet) window.open(`https://docs.google.com/spreadsheets/d/${link.sheet}/edit`, '_blank', 'noopener'); },
+    _test: { join, toMap },
+  };
+})();
+
+/* ---------- Notes ---------- */
+const DRAFT = KEY + '.draft';
+const draft = { get: () => { try { return localStorage.getItem(DRAFT) || ''; } catch (e) { return ''; } }, set: v => { try { v ? localStorage.setItem(DRAFT, v) : localStorage.removeItem(DRAFT); } catch (e) { /* full */ } } };
+let noteQ = '';
+function notesView() {
+  return `<section class="panel"><div class="top"><h1>Заметки</h1>${S.notes.length ? `<span class="num">${S.notes.length}</span>` : ''}</div>
+    <textarea class="in" id="draft" rows="3" maxlength="20000" placeholder="Что пришло в голову?" aria-label="Новая заметка">${esc(draft.get())}</textarea><div style="height:10px"></div>${btn('addNote', 'Сохранить', 'f shine')}</section>
+    ${S.notes.length > 5 || noteQ ? `<input class="in find" id="find" type="search" enterkeyhint="search" placeholder="Найти в заметках" aria-label="Найти в заметках" value="${esc(noteQ)}">` : ''}
+    <div id="notes" class="stack">${notesList()}</div>`;
+}
+function notesList() {
+  const q = noteQ.trim().toLowerCase(), list = S.notes.filter(n => !q || n.text.toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
+  if (!list.length) return panel(1, `<div class="note"><strong>${q ? 'Ничего не нашлось' : 'Заметок пока нет'}</strong>${q ? 'Попробуй другое слово.' : 'Запиши мысль выше. Даже если не нажать «Сохранить», черновик останется здесь.'}</div>`);
+  const g = new Map(), cut = list.slice(0, 200);
+  for (const n of cut) { const d = ymd(new Date(n.at)); if (!g.has(d)) g.set(d, []); g.get(d).push(n); }
+  const t = ymd(new Date());
+  return [...g].map(([d, a], i) => panel(Math.min(i + 1, 5), `<div class="head"><h2>${d === t ? 'Сегодня' : d === shift(t, -1) ? 'Вчера' : cap(dLong(d))}</h2></div><ul class="list">${a.map(n => `<li class="row"><button class="hit" data-a="openNote" data-id="${n.id}" style="padding-right:18px"><span class="txt thought">${esc(n.text)}</span><span class="num">${hm(n.at)}</span></button></li>`).join('')}</ul>`, 'flush')).join('')
+    + (list.length > cut.length ? `<p class="sub">Показаны последние ${cut.length}. Остальные найдутся поиском.</p>` : '');
+}
+function noteSheet(id) {
+  const n = S.notes.find(x => x.id === id); if (!n) return;
+  sheet(`<div class="top"><div><h2>Заметка</h2><span class="sub">${cap(dLong(ymd(new Date(n.at))))}, ${hm(n.at)}${n.ed ? `. Изменена ${dLong(ymd(new Date(n.ed)))}` : ''}</span></div>${closeBtn}</div>
+    <label class="f1"><textarea class="in" id="ntext" data-id="${id}" rows="${Math.min(12, Math.max(4, Math.ceil(n.text.length / 34) + n.text.split('\n').length - 1))}" maxlength="20000" aria-label="Текст заметки">${esc(n.text)}</textarea></label>
+    ${submitBtn('Готово')}${btn('noteTask', 'Сделать постоянной задачей', 'draw', `data-id="${id}"`)}${btn('noteCopy', 'Скопировать текст', 'draw', `data-id="${id}"`)}${btn('delNote', 'Удалить заметку', 'bad', `data-id="${id}"`)}`, () => shut());
+}
+/* Edits are kept while typing, there is nothing to lose by closing the sheet */
+function keepNote() {
+  const t = $('#ntext', dlg); if (!t) return;
+  const n = S?.notes.find(x => x.id === t.dataset.id), v = t.value.trim();
+  if (n && v && v !== n.text) { n.text = v; n.ed = Date.now(); save(); }
+}
+let nt;
+document.addEventListener('input', e => {
+  if (e.target.id === 'ntext') { clearTimeout(nt); nt = setTimeout(keepNote, 500); }
+  else if (e.target.id === 'draft') draft.set(e.target.value);
+  else if (e.target.id === 'find') { noteQ = e.target.value; $('#notes').innerHTML = notesList(); }
+});
+dlg.addEventListener('close', () => { if (tab === 'notes' && S && $('#notes')) $('#notes').innerHTML = notesList(); });
+async function copyText(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch (e) { toast('Не получилось скопировать'); } }
+
+Object.assign(A, {
+  link() { Link.form(); }, linkCopy: Link.copyScript, linkCode: Link.code, linkOpen: Link.open,
+  linkNow() { Link.run(true); },
+  linkOff() { ask('Отключить таблицу?', 'Данные останутся и в приложении, и в таблице, но новые отметки в таблицу записываться не будут.', 'Отключить', () => { Link.forget(); shut(); render(true); toast('Таблица отключена'); }, true); },
+  addNote() {
+    const t = $('#draft'), v = t.value.trim();
+    if (!v) { t.focus(); return toast('Напиши что-нибудь'); }
+    S.notes.push({ id: uid(), text: v, at: Date.now(), ed: null }); draft.set(''); t.blur(); noteQ = ''; save(); render(true); toast('Заметка сохранена');
+  },
+  openNote(el) { noteSheet(el.dataset.id); },
+  delNote(el) { const t = $('#ntext', dlg); t?.remove(); undoable('Заметка удалена', () => { S.notes = S.notes.filter(n => n.id !== el.dataset.id); }); },
+  noteCopy() { copyText($('#ntext', dlg).value, 'Текст скопирован'); },
+  noteTask(el) {
+    keepNote(); const n = S.notes.find(x => x.id === el.dataset.id), one = n.text.replace(/\s+/g, ' '), short = one.length <= 160;
+    permForm({ name: short ? one : one.slice(0, 157).replace(/\s\S*$/, '') + '...', cat: S.cats[0][0], pts: 10, note: short ? '' : n.text });
+  },
+});
+
 /* ---------- Life of the page ---------- */
 /* Midnight never closes an open form: the new day starts after it */
-function tick() { if (S && !dlg.open && !$('.drag') && rollover()) render(); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+function busy() { return (dlg.open && !$('#lstate', dlg)) || !!$('.drag') || !!document.activeElement?.matches('#draft,#find'); }
+function tick() { if (S && !dlg.open && !busy() && rollover()) render(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); if (document.hidden) { keepNote(); Link.run(); } else Link.plan(400); });
 setInterval(tick, 20000);
+setInterval(() => { if (!document.hidden) Link.plan(0); }, 90000);
+addEventListener('online', () => Link.plan(500));
 addEventListener('storage', e => { if (e.key === KEY) { shut(); try { S = e.newValue ? clean(JSON.parse(e.newValue)) : null; } catch (x) { return; } render(true); } });
 let rw = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; render(true); } });
@@ -1248,6 +1529,7 @@ if (vv) { const kb = () => dlg.style.setProperty('--kb', Math.max(0, innerHeight
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (S) { rollover(); Sky.set(dayShare(), true); }
 render();
+Link.plan(300);
 </script>
 </body>
 </html>

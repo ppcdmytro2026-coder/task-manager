@@ -1,6 +1,6 @@
 // Opens from the cache at once, also with no internet. A new version is fetched
 // in the background and shows at the next start.
-const CACHE = 'task-manager-v2';
+const CACHE = 'task-manager-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
