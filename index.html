@@ -348,6 +348,33 @@ textarea.in { resize: none; display: block; line-height: 1.35; }
 .steps li { margin-bottom: 8px; }
 .steps a { color: var(--lime); }
 .btn:disabled { opacity: .6; }
+
+/* Parts of the day, the minimum, terms */
+.star { width: 15px; height: 15px; margin-left: 6px; vertical-align: -1px; fill: var(--lime); flex: none; }
+.minl .star, h2 .star { margin: 0 7px 0 0; }
+.minl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; color: var(--white); font-weight: 600; }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 22px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .16); }
+.pips i.y { background: var(--lime); }
+.done-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.done-line .sub { font-weight: 500; }
+.grp { border-top: 1px solid var(--line); }
+.grp .tog { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 18px; text-align: left; }
+.gn { flex: 1; font-weight: 700; color: var(--white); font-size: 17px; }
+.gn i { font-style: normal; font-weight: 500; font-size: 14px; color: var(--lime); margin-left: 8px; }
+.plus { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--lime); }
+.plus svg { width: 15px; height: 15px; transition: transform .25s var(--ease); }
+.grp.open .plus::before { --a: 360deg; }
+.grp.open .plus svg { transform: rotate(45deg); }
+.grp.open .b { grid-template-rows: 1fr; }
+.grp .row { background: rgba(255, 255, 255, .018); }
+.soon { color: var(--yel); font-weight: 600; } .sub .down { font-weight: 600; }
+.check { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; min-height: 48px; margin-bottom: 20px; }
+.scale button { min-height: 58px; font-size: 20px; font-weight: 700; }
+.dots.big i { width: 18px; height: 18px; border-radius: 5px; }
+.dots i.z { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.dots.big i.y { background: var(--lime); }
+input[type="date"].in { min-width: 0; text-align: left; }
 </style>
 </head>
 <body>
@@ -515,10 +542,10 @@ const CATS = ['Дисциплина', 'Здоровье', 'Работа', 'Ра�
 const blank = () => ({
   app: 'task-manager', v: 1,
   cats: CATS.map(c => [c, 0]),
-  template: [], // {id, name, cat, pts, unit, days: null | [1..7]}
+  template: [], // {id, name, cat, pts, unit, days: null | [1..7], part: m | d | e | '', key: in the day's minimum}
   day: null,    // {date, items: [{tid, name, cat, pts, done, note, val}]}
-  perm: [],     // {id, name, cat, pts, created, done, note}
-  days: {},     // date: [[tid, name, cat, ok, max, note, val]]
+  perm: [],     // {id, name, cat, pts, created, done, note, due}
+  days: {},     // date: [[tid, name, cat, ok, max, note, val, (1 = was in the minimum)]]
   permDone: [],
   notes: [],    // {id, text, at, ed}
   set: { start: 0 }, ui: { period: 30 }, backup: null,
@@ -566,16 +593,16 @@ function clean(d) {
   const val = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const week = v => { const a = [...new Set(arr(v))].filter(x => x >= 1 && x <= 7).sort(); return a.length && a.length < 7 ? a : null; };
   const cat = v => str(v, 40) || 'Другое';
-  const perm = p => ({ id: id(p.id), name: str(p.name), cat: cat(p.cat), pts: pts(p.pts), created: date(p.created) || date(p.done) || ymd(new Date()), done: date(p.done), note: str(p.note, 5000) });
-  const row = r => [r[0] == null ? null : id(r[0]), str(r[1]), cat(r[2]), r[3] ? 1 : 0, r[4] == null ? null : pts(r[4]), str(r[5], 5000), val(r[6])];
+  const perm = p => ({ id: id(p.id), name: str(p.name), cat: cat(p.cat), pts: pts(p.pts), created: date(p.created) || date(p.done) || ymd(new Date()), done: date(p.done), note: str(p.note, 5000), due: date(p.due) });
+  const row = r => [r[0] == null ? null : id(r[0]), str(r[1]), cat(r[2]), r[3] ? 1 : 0, r[4] == null ? null : pts(r[4]), str(r[5], 5000), val(r[6]), ...(r[7] ? [1] : [])];
   const b = blank();
-  b.template = d.template.filter(t => t?.name).map(t => ({ id: id(t.id), name: str(t.name), cat: cat(t.cat), pts: pts(t.pts), unit: str(t.unit, 10), days: week(t.days) }));
+  b.template = d.template.filter(t => t?.name).map(t => ({ id: id(t.id), name: str(t.name), cat: cat(t.cat), pts: pts(t.pts), unit: str(t.unit, 10), days: week(t.days), part: ['m', 'd', 'e'].includes(t.part) ? t.part : '', key: !!t.key }));
   b.perm = arr(d.perm).filter(p => p?.name).map(perm);
   b.permDone = arr(d.permDone).filter(p => p?.name && date(p.done)).map(perm);
   const ms = v => Number.isFinite(v) && v > 0 && v < 8e15 ? v : null;
   b.notes = arr(d.notes).filter(n => str(n?.text).trim()).map(n => ({ id: id(n.id), text: str(n.text, 20000), at: ms(n.at) || Date.now(), ed: ms(n.ed) }));
   for (const k of Object.keys(d.days).sort()) if (date(k)) b.days[k] = arr(d.days[k]).filter(r => Array.isArray(r) && r[1]).map(row);
-  if (d.day && date(d.day.date)) b.day = { date: d.day.date, items: arr(d.day.items).filter(i => i?.name).map(i => ({ tid: i.tid == null ? null : id(i.tid), name: str(i.name), cat: cat(i.cat), pts: pts(i.pts), done: !!i.done, note: str(i.note, 5000), val: val(i.val) })) };
+  if (d.day && date(d.day.date)) b.day = { date: d.day.date, items: arr(d.day.items).filter(i => i?.name).map(i => ({ tid: i.tid == null ? null : id(i.tid), name: str(i.name), cat: cat(i.cat), pts: pts(i.pts), done: !!i.done, note: str(i.note, 5000), val: val(i.val), key: !!i.key })) };
   const names = new Set([...arr(d.cats).map(c => str(Array.isArray(c) ? c[0] : c, 40)), ...[...b.template, ...b.perm].map(t => t.cat)].filter(Boolean));
   b.cats = names.size ? [...names].map(n => [n, 0]) : b.cats;
   b.set.start = [0, 1, 2, 3, 4, 5].includes(d.set?.start) ? d.set.start : 0;
@@ -607,10 +634,10 @@ const I = {
 };
 
 /* ---------- Days ---------- */
-const fresh = t => ({ tid: t.id, name: t.name, cat: t.cat, pts: t.pts, done: false, note: '', val: null });
+const fresh = t => ({ tid: t.id, name: t.name, cat: t.cat, pts: t.pts, done: false, note: '', val: null, key: !!t.key });
 const planned = (t, date) => !t.days || t.days.includes(wday(date));
-const pack = i => [i.tid, i.name, i.cat, i.done ? 1 : 0, i.pts, i.note || '', i.val ?? null];
-const unpack = r => ({ tid: r[0], name: r[1], cat: r[2], done: !!r[3], pts: r[4], note: r[5] || '', val: r[6] ?? null });
+const pack = i => [i.tid, i.name, i.cat, i.done ? 1 : 0, i.pts, i.note || '', i.val ?? null, ...(i.key ? [1] : [])];
+const unpack = r => ({ tid: r[0], name: r[1], cat: r[2], done: !!r[3], pts: r[4], note: r[5] || '', val: r[6] ?? null, key: !!r[7] });
 const tmplOf = tid => tid && S.template.find(t => t.id === tid);
 function newDay(date) {
   const old = S.days[date];
@@ -641,7 +668,7 @@ function syncToday() {
   const old = new Map(S.day.items.map(i => [i.tid, i]));
   const now = S.template.filter(t => planned(t, S.day.date) || old.get(t.id)?.done).map(t => {
     const o = old.get(t.id); old.delete(t.id);
-    return o ? { ...o, name: t.name, cat: t.cat, pts: t.pts } : fresh(t);
+    return o ? { ...o, name: t.name, cat: t.cat, pts: t.pts, key: !!t.key } : fresh(t);
   });
   S.day.items = [...now, ...[...old.values()].filter(i => i.done)];
 }
@@ -692,10 +719,31 @@ function streaks() {
   return seen;
 }
 
+/* The minimum: a few main tasks. All of them done - the day counts */
+function minOn(date) { const k = rowsOn(date).filter(r => r[7]); return { n: k.length, ok: k.filter(r => r[3]).length, met: k.length > 0 && k.every(r => r[3]) }; }
+function minStreak() {
+  const live = S.day.date; let cur = 0, best = 0, prev = null;
+  for (const d of [...new Set([...Object.keys(S.days).sort(), live])]) {
+    const m = minOn(d); if (prev && diff(prev, d) > 1) cur = 0;
+    if (m.met) best = Math.max(best, ++cur); else if (d !== live) cur = 0;
+    prev = d;
+  }
+  return { cur, best };
+}
+/* A number with its unit. Unit "1-5" is a mark on a scale */
+const scaleOf = u => { const m = /^1-(\d{1,2})$/.exec(u || ''); return m && +m[1] > 1 && +m[1] <= 10 ? +m[1] : 0; };
+const vu = (v, u) => scaleOf(u) ? `${nf(v)} из ${scaleOf(u)}` : `${nf(v)} ${esc(u)}`;
+/* Parts of the day */
+const PARTS = [['m', 'Утро'], ['d', 'День'], ['e', 'Вечер'], ['', 'Весь день']];
+const partNow = () => { const h = new Date().getHours(); return h < S.set.start ? 'e' : h < 12 ? 'm' : h < 18 ? 'd' : 'e'; };
+const partOf = i => tmplOf(i.tid)?.part || '';
+const byPart = items => items.map((i, n) => ({ i, n, p: partOf(i) })).sort((a, b) => 'mde'.indexOf(a.p || 'x') === 'mde'.indexOf(b.p || 'x') ? a.n - b.n : (a.p ? 'mde'.indexOf(a.p) : 9) - (b.p ? 'mde'.indexOf(b.p) : 9));
+
 /* ---------- Pieces ---------- */
 const box = gold => `<span class="box${gold ? ' gold' : ''}">${I.check}</span>`;
 const seg = (w, on, gold, label) => `<span class="seg${on ? ' on' : ''}${gold ? ' gold' : ''}" style="flex:${Math.max(w, .5)} 0 0">${label ? `<span>${label}</span>` : ''}</span>`;
 const mini = st => `<span class="mini" aria-hidden="true">${st.rows.map(r => seg(r[4] || 2, r[3])).join('')}${st.perm.map(p => seg(p.pts, 1, 1)).join('')}</span>`;
+const star = ' <svg class="star" viewBox="0 0 24 24" role="img" aria-label="В минимуме дня"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.4l-5.8 3 1.1-6.4L2.6 9.4l6.5-.9z"/></svg>';
 const closeBtn = `<button type="button" class="ico" data-a="close" aria-label="Закрыть">${I.x}</button>`;
 const term = (k, text) => `<button type="button" class="term" data-a="term" data-k="${k}" aria-expanded="false">${text}</button>`;
 const cnt = (to, from = 0, dec = 0) => `<span class="cnt" data-to="${to}" data-from="${from}" data-dec="${dec}">${nf(to)}</span>`;
@@ -704,6 +752,7 @@ const btn = (a, text, cls = 'draw', data = '') => `<button type="button" class="
 const submitBtn = text => `<button class="btn f shine">${text}</button>`;
 const TIPS = {
   perm: 'Разовые дела без даты. Висят здесь, пока не закроешь, и добавляют очки сверх дневного максимума. На полосе дня они золотые.',
+  min: 'Несколько главных дел. Выполнил их - день засчитан и серия растет, даже если остальное не сделано. Выбрать дела можно в шаблоне: открой задачу и включи «В минимуме дня».',
   streak: 'Сколько дней подряд задача выполнена. Пропущенный день обнуляет серию, если задача на этот день недели была запланирована.',
   possible: 'Столько очков было бы, если бы в эти дни были выполнены все задачи категории.',
   flags: 'Красный флаг - выполнено меньше 40%, желтый - от 40 до 70%. Задача попадает сюда, когда записей хотя бы 3.',
@@ -721,10 +770,10 @@ const V = {
       ${Link.on && Link.err && Date.now() - Link.at > 2 * 864e5 ? panel(1, `<div class="note"><strong>Данные давно не записывались в таблицу</strong>${esc(Link.err)}</div><div style="height:12px"></div>${btn('link', 'Проверить')}`)
         : !Link.on && n >= 7 && old >= 14 ? panel(1, `<div class="note"><strong>${S.backup ? `Копии не было ${daysW(old)}` : 'Защити данные'}</strong>Сейчас они хранятся только на этом устройстве. Если удалить иконку приложения, они пропадут.</div><div style="height:12px"></div>${btn('link', 'Подключить Google Таблицу', 'f shine')}${btn('export', 'Сохранить копию')}`) : ''}
       ${panel(1, `<div class="head"><h2>Ежедневные</h2><span class="num" id="cnt">${st.done}/${items.length}</span></div>
-      ${items.length ? `<ul class="list">${items.map((i, k) => `<li class="row${i.done ? ' on' : ''}" data-n="${k}"><button class="hit" data-a="tick" role="checkbox" aria-checked="${i.done}">${box()}<span class="txt"><strong>${esc(i.name)}</strong><span class="sub">${sub(i, str.get(keyOf(pack(i)))?.cur || 0)}</span></span><span class="num">${nf(i.pts)}</span></button><button class="more" data-a="item" aria-label="Заметка: ${esc(i.name)}">${I.more}</button></li>`).join('')}</ul>`
+      ${items.length ? dayGroups(items, (i, k) => `<li class="row${i.done ? ' on' : ''}" data-n="${k}"><button class="hit" data-a="tick" role="checkbox" aria-checked="${i.done}">${box()}<span class="txt"><strong>${esc(i.name)}${i.key ? star : ''}</strong><span class="sub">${sub(i, str.get(keyOf(pack(i)))?.cur || 0)}</span></span><span class="num">${nf(i.pts)}</span></button><button class="more" data-a="item" aria-label="Заметка: ${esc(i.name)}">${I.more}</button></li>`)
         : '<div class="pad"><strong>На сегодня ничего нет</strong>Добавь повторяющиеся дела во вкладке «Шаблон», и они будут появляться здесь каждый день.</div>'}`, 'flush')}
       ${panel(2, `<div class="head"><h2>${term('perm', 'Постоянные')}</h2><button class="pill draw" data-a="newPerm">Добавить</button></div>
-      ${S.perm.length ? `<ul class="list gold">${S.perm.map(p => `<li class="row${p.done ? ' on' : ''}" data-id="${p.id}"><button class="hit" data-a="tickPerm" role="checkbox" aria-checked="${!!p.done}">${box(1)}<span class="txt"><strong>${esc(p.name)}</strong><span class="sub">${permSub(p)}</span></span><span class="num">${nf(p.pts)}</span></button><button class="more" data-a="editPerm" aria-label="Изменить: ${esc(p.name)}">${I.more}</button></li>`).join('')}</ul>`
+      ${S.perm.length ? `<ul class="list gold">${[...S.perm].sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map(p => `<li class="row${p.done ? ' on' : ''}" data-id="${p.id}"><button class="hit" data-a="tickPerm" role="checkbox" aria-checked="${!!p.done}">${box(1)}<span class="txt"><strong>${esc(p.name)}</strong><span class="sub">${permSub(p)}</span></span><span class="num">${nf(p.pts)}</span></button><button class="more" data-a="editPerm" aria-label="Изменить: ${esc(p.name)}">${I.more}</button></li>`).join('')}</ul>`
         : '<div class="pad"><strong>Постоянных задач нет</strong>Это разовые дела без даты: висят здесь, пока не закроешь.</div>'}`, 'flush')}`;
   },
 
@@ -739,6 +788,7 @@ const V = {
     }
     return `${head}<div style="height:14px"></div>${P ? compare(dates, P) : totals(dates)}</section>`
       + panel(1, `<div class="head"><h2>Очки по дням</h2></div>${pointsChart(dates, P)}`, 'scope')
+      + minPanel(dates, P)
       + flags(dates)
       + panel(3, `<div class="head"><h2>Очки по категориям</h2></div>${catStats(dates)}`, 'scope')
       + numCharts(dates);
@@ -766,32 +816,53 @@ const V = {
   tmpl() {
     const T = S.template, total = sum(T.filter(t => planned(t, S.day.date)), t => t.pts);
     return `<section class="panel"><div class="top" style="margin-bottom:4px"><h1>Шаблон</h1><button class="pill draw" data-a="newTask">Добавить</button></div><p class="sub">Этот список появляется в «Сегодня» каждый день.${T.length ? ` Сегодня можно набрать <span class="num">${nf(total)}</span>` : ''}</p></section>
-      ${T.length ? panel(1, `<ul class="list" id="tl">${T.map(t => `<li class="row" data-id="${t.id}"><button class="hit" data-a="editTask"><span class="txt"><strong>${esc(t.name)}</strong><span class="sub">${esc(t.cat)}${t.days ? ', ' + wdText(t.days) : ''}${t.unit ? `, число в ${esc(t.unit)}` : ''}</span></span><span class="num">${nf(t.pts)}</span></button><button class="more grip" data-grip aria-label="Переместить: ${esc(t.name)}. Стрелки вверх и вниз">${I.grip}</button></li>`).join('')}</ul>`, 'flush tl')
+      ${T.length ? panel(1, `<ul class="list" id="tl">${T.map(t => `<li class="row" data-id="${t.id}"><button class="hit" data-a="editTask"><span class="txt"><strong>${esc(t.name)}${t.key ? star : ''}</strong><span class="sub">${esc(t.cat)}${t.part ? ', ' + PARTS.find(p => p[0] === t.part)[1].toLowerCase() : ''}${t.days ? ', ' + wdText(t.days) : ''}${scaleOf(t.unit) ? `, оценка ${esc(t.unit)}` : t.unit ? `, число в ${esc(t.unit)}` : ''}</span></span><span class="num">${nf(t.pts)}</span></button><button class="more grip" data-grip aria-label="Переместить: ${esc(t.name)}. Стрелки вверх и вниз">${I.grip}</button></li>`).join('')}</ul>`, 'flush tl')
         : panel(1, '<div class="note"><strong>Шаблон пуст</strong>Добавь дело, которое повторяется, и сколько очков оно стоит.</div>')}`;
   },
 };
-let archMonths = 6;
+let archMonths = 6, openPart = {}, shownPart = '';
+function dayGroups(items, row) {
+  const list = byPart(items), used = PARTS.filter(([p]) => list.some(x => x.p === p)), now = shownPart = partNow();
+  if (used.length < 2) return `<ul class="list">${list.map(x => row(x.i, x.n)).join('')}</ul>`;
+  return used.map(([p, name]) => {
+    const a = list.filter(x => x.p === p), open = openPart[p] ?? (p === now || p === '');
+    return `<div class="grp${open ? ' open' : ''}" data-p="${p}"><button class="tog" data-a="part" aria-expanded="${open}"><span class="gn">${name}${p === now ? '<i>сейчас</i>' : ''}</span><span class="num gc">${partCount(a.map(x => x.i))}</span><span class="plus draw">${I.plus}</span></button><div class="b"${open ? '' : ' inert'}><div><ul class="list">${a.map(x => row(x.i, x.n)).join('')}</ul></div></div></div>`;
+  }).join('');
+}
+const partCount = a => `${a.filter(i => i.done).length}/${a.length}`;
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const wdText = d => d.join() === '1,2,3,4,5' ? 'по будням' : d.join() === '6,7' ? 'по выходным' : d.map(x => WD[x - 1].toLowerCase()).join(', ');
 const took = p => { const n = diff(p.created, p.done); return n <= 0 ? 'в тот же день' : `за ${daysW(n)}`; };
 const unitOf = i => tmplOf(i.tid)?.unit || '';
-const sub = (i, s) => esc(i.cat) + (i.val != null && i.done ? `, ${nf(i.val)} ${esc(unitOf(i))}` : '') + (s > 1 ? `, ${daysW(s)} подряд` : '') + (i.note ? `<br>${esc(i.note)}` : '');
+const sub = (i, s) => esc(i.cat) + (i.val != null && i.done ? `, ${vu(i.val, unitOf(i))}` : '') + (s > 1 ? `, ${daysW(s)} подряд` : '') + (i.note ? `<br>${esc(i.note)}` : '');
+function dueText(d) {
+  const n = diff(S.day.date, d);
+  return n < 0 ? `<b class="down">просрочена на ${daysW(-n)}</b>` : n === 0 ? '<b class="soon">сделать сегодня</b>' : n === 1 ? '<b class="soon">до завтра</b>' : `до ${dLong(d)}`;
+}
 const permSub = p => {
   const n = diff(p.created, S.day.date);
-  return esc(p.cat) + (p.done ? ', закрыта' : n > 0 ? `, открыта ${daysW(n)}` : ', добавлена сегодня') + (p.note ? `<br>${esc(p.note)}` : '');
+  return esc(p.cat) + (p.done ? ', закрыта' : p.due ? `, ${dueText(p.due)}` : n > 0 ? `, открыта ${daysW(n)}` : ', добавлена сегодня') + (p.note ? `<br>${esc(p.note)}` : '');
 };
 
 function summary(st) {
-  const all = [...S.day.items.map(i => [i.pts, i.done, 0]), ...st.perm.map(p => [p.pts, 1, 1])];
+  const all = [...byPart(S.day.items).map(x => [x.i.pts, x.i.done, 0]), ...st.perm.map(p => [p.pts, 1, 1])];
   const total = sum(all, a => a[0]) || 1, w = Math.min(innerWidth, 600) - 62;
   const pc = st.possible ? Math.round(st.earned / st.possible * 100) : st.earned ? 100 : 0;
   const full = isFull();
   return `<div class="day${full ? ' full' : ''}" role="img" aria-label="Набрано ${st.earned} из ${st.possible}">${all.length ? all.map(a => seg(a[0], a[1], a[2], a[0] / total * w > 22 ? nf(a[0]) : '')).join('') : seg(1, 0)}</div>
     <div class="score"><span><b id="pts" data-v="${st.earned}">${nf(st.earned)}</b> из ${nf(st.possible)} ${plural(st.possible, 'очка', 'очков', 'очков')}</span><span class="num">${pc}%</span></div>
-    ${full ? '<div class="done-line"><span class="ul">День закрыт полностью</span></div>' : ''}`;
+    <div id="minl">${minLine(full)}</div>`;
+}
+function minLine(full) {
+  const m = minOn(S.day.date), s = minStreak(), run = s.cur > 1 ? `${daysW(s.cur)} подряд` : '';
+  if (full) return `<div class="done-line"><span class="ul">День закрыт полностью</span>${run ? `<span class="sub">${run}</span>` : ''}</div>`;
+  if (!m.n) return '';
+  if (m.met) return `<div class="done-line"><span class="ul">Минимум выполнен, день засчитан</span>${run ? `<span class="sub">${run}</span>` : ''}</div>`;
+  return `<div class="minl"><span>${star}${term('min', 'Минимум дня')}</span><span class="pips" role="img" aria-label="${m.ok} из ${m.n}">${Array.from({ length: m.n }, (_, i) => `<i${i < m.ok ? ' class="y"' : ''}></i>`).join('')}</span><span class="sub">${m.ok} из ${m.n}${run ? `, ${run}` : ''}</span></div>`;
 }
 const isFull = () => S.day.items.length > 0 && S.day.items.every(i => i.done);
-const dayShare = () => { const st = dayStat(S.day.date); return st.possible ? st.earned / st.possible : st.earned ? 1 : 0; };
+/* The minimum brings the sunrise, the rest of the points lifts the sun */
+const dayShare = () => { const st = dayStat(S.day.date), m = minOn(S.day.date), p = Math.min(1, st.possible ? st.earned / st.possible : st.earned ? 1 : 0); return !m.n ? p : m.met ? .7 + .3 * p : .7 * p; };
 /* Only classes and numbers change, so the marks animate */
 function refreshToday() {
   const st = dayStat(S.day.date), tmp = document.createElement('div');
@@ -803,7 +874,10 @@ function refreshToday() {
     a.className = b.className; a.setAttribute('aria-label', b.getAttribute('aria-label'));
     b.replaceWith(a);
   }
+  const line = $('#minl', box), fresh = $('#minl', tmp);
+  if (line && line.innerHTML === fresh.innerHTML) fresh.replaceWith(line); // the line under the words is drawn once
   box.replaceChildren(...tmp.childNodes);
+  $$('.grp').forEach(g => { $('.gc', g).textContent = partCount(byPart(S.day.items).filter(x => x.p === g.dataset.p).map(x => x.i)); });
   count($('#pts'), was, st.earned, 0, 450);
   $('#hero').classList.toggle('full', isFull());
   $('#cnt').textContent = `${st.done}/${S.day.items.length}`;
@@ -883,6 +957,12 @@ function readCol(c) {
   if (c.grp) return `<b>${c.grp === 'w' ? `Неделя с ${dLong(c.d)}` : cap(fmt(c.d, { month: 'long', year: 'numeric' }))}</b><br>В среднем ${ptsW(Math.round(c.v))} за день`;
   return `<b>${c.now ? 'Сегодня' : cap(dLong(c.d))}: ${ptsW(c.v)}</b><br>Сделано ${c.n.done} из ${c.n.rows.length}${c.n.perm.length ? `, закрыто постоянных: ${c.n.perm.length}` : ''}`;
 }
+function minPanel(dates, P) {
+  const a = dates.map(d => [d, minOn(d)]).filter(x => x[1].n), s = minStreak();
+  if (!a.length) return '';
+  const ok = a.filter(x => x[1].met).length, t = S.day.date, from = Math.min(P || 30, 30), by = new Map(a);
+  return panel(2, `<div class="head"><h2>${star}${term('min', 'Минимум дня')}</h2><span class="num">${ok}/${a.length}</span></div><div class="read" style="min-height:0">Засчитано дней: <b>${ok} из ${a.length}</b>. Серия сейчас: <b>${s.cur}</b>, лучшая: <b>${s.best}</b></div><div class="dots big" role="img" aria-label="Последние дни: засчитано ${ok} из ${a.length}">${Array.from({ length: from }, (_, i) => shift(t, i - from)).map(d => { const m = by.get(d); return `<i class="${!m ? 'z' : m.met ? 'y' : ''}"></i>`; }).join('')}</div>`);
+}
 /* Tasks sorted by how they hold: red, yellow, fine */
 function flags(dates) {
   const g = new Map(), str = streaks();
@@ -919,11 +999,11 @@ function numCharts(dates) {
   }
   return [...g.values()].map((o, n) => {
     const p = o.p, vs = p.map(x => x[1]), last = p.at(-1), first = p[0], dv = last[1] - first[1], u = esc(o.unit);
-    let lo = Math.min(...vs), hi = Math.max(...vs); const m = Math.max((hi - lo) * .15, .3); lo -= m; hi += m;
+    let lo = scaleOf(o.unit) ? 1 : Math.min(...vs), hi = scaleOf(o.unit) || Math.max(...vs); const m = Math.max((hi - lo) * .15, .3); lo -= m; hi += m;
     const W = Math.min(innerWidth, 600) - 62 - 50, H = 120, span = Math.max(diff(first[0], last[0]), 1);
     const xy = p.map(([d, v]) => [5 + diff(first[0], d) / span * (W - 10), H - (v - lo) / (hi - lo) * H]);
-    const svg = p.length < 2 ? '' : `<svg class="line" width="${W + 50}" height="${H + 22}" role="img" aria-label="${esc(o.name)}: от ${nf(first[1])} до ${nf(last[1])} ${u}"><path d="M0 ${H}H${W}" stroke="rgba(255,255,255,.09)"/><path class="p" pathLength="1" d="M${xy.map(q => q.map(x => x.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="var(--lime)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${(p.length > 20 ? [xy.at(-1)] : xy).map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--lime)" stroke="#0a0e15" stroke-width="2"/>`).join('')}<text x="${W + 8}" y="${xy.at(-1)[1] + 5}" font-size="14" font-weight="700" fill="#fff">${nf(last[1])}</text><text x="0" y="${H + 18}" font-size="12" fill="var(--mute)">${dShort(first[0])}</text><text x="${W}" y="${H + 18}" font-size="12" text-anchor="end" fill="var(--mute)">${dShort(last[0])}</text></svg>`;
-    return panel(4 + n, `<div class="head"><h2>${esc(o.name)}</h2></div><div class="read"${svg ? '' : ' style="margin:0;min-height:0"'}>Последняя запись: <b>${nf(last[1])} ${u}</b>, ${dLong(last[0])}${p.length > 1 ? `<br>Изменение за период: <b>${dv > 0 ? '+' : dv < 0 ? '−' : ''}${nf(Math.abs(dv))} ${u}</b>` : ''}</div>${svg}`, 'scope');
+    const svg = p.length < 2 ? '' : `<svg class="line" width="${W + 50}" height="${H + 22}" role="img" aria-label="${esc(o.name)}: от ${nf(first[1])} до ${vu(last[1], o.unit)}"><path d="M0 ${H}H${W}" stroke="rgba(255,255,255,.09)"/><path class="p" pathLength="1" d="M${xy.map(q => q.map(x => x.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="var(--lime)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${(p.length > 20 ? [xy.at(-1)] : xy).map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--lime)" stroke="#0a0e15" stroke-width="2"/>`).join('')}<text x="${W + 8}" y="${xy.at(-1)[1] + 5}" font-size="14" font-weight="700" fill="#fff">${nf(last[1])}</text><text x="0" y="${H + 18}" font-size="12" fill="var(--mute)">${dShort(first[0])}</text><text x="${W}" y="${H + 18}" font-size="12" text-anchor="end" fill="var(--mute)">${dShort(last[0])}</text></svg>`;
+    return panel(4 + n, `<div class="head"><h2>${esc(o.name)}</h2></div><div class="read"${svg ? '' : ' style="margin:0;min-height:0"'}>Последняя запись: <b>${vu(last[1], o.unit)}</b>, ${dLong(last[0])}${p.length > 1 && scaleOf(o.unit) ? `<br>В среднем за период: <b>${nf(avg(vs))}</b>` : p.length > 1 ? `<br>Изменение за период: <b>${dv > 0 ? '+' : dv < 0 ? '−' : ''}${nf(Math.abs(dv))} ${u}</b>` : ''}</div>${svg}`, 'scope');
   }).join('');
 }
 
@@ -1015,25 +1095,27 @@ function taskForm(t) {
   const days = t?.days || [1, 2, 3, 4, 5, 6, 7];
   sheet(`<div class="top"><h2>${t ? 'Ежедневная задача' : 'Новая ежедневная задача'}</h2>${closeBtn}</div>
     ${nameField(t?.name || '', 'Например, прочитать 10 страниц')}${catField(t?.cat || S.cats[0][0])}${ptsField(t?.pts ?? 5)}
+    <div class="f1"><span>Когда</span><div class="chips" id="parts">${PARTS.map(p => `<button type="button" class="chip" data-a="pickPart" data-p="${p[0]}" aria-pressed="${(t?.part || '') === p[0]}">${p[1]}</button>`).join('')}</div></div>
+    <button type="button" class="check" data-a="toggleKey" role="checkbox" aria-checked="${!!t?.key}" id="fkey"><span class="box${t?.key ? ' on' : ''}">${I.check}</span><span><b>В минимуме дня</b><br><span class="sub">3-5 главных дел, которых хватает, чтобы день был засчитан</span></span></button>
     <div class="f1"><span>Дни недели</span><div class="wd" id="wd">${WD.map((w, i) => `<button type="button" data-a="wd" aria-pressed="${days.includes(i + 1)}">${w}</button>`).join('')}</div></div>
-    <label class="f1"><span>Записывать число <small>(если нужно: вес, страницы, минуты)</small></span><input class="in" name="unit" maxlength="10" placeholder="Единица, например кг" value="${esc(t?.unit || '')}" autocapitalize="none"></label>
+    <label class="f1"><span>Записывать число <small>(если нужно: кг, страницы; для оценки напиши 1-5)</small></span><input class="in" name="unit" maxlength="10" placeholder="Единица, например кг" value="${esc(t?.unit || '')}" autocapitalize="none"></label>
     ${submitBtn(t ? 'Сохранить' : 'Добавить')}${t ? btn('delTask', 'Удалить из шаблона', 'bad', `data-id="${t.id}"`) : ''}`,
   f => {
     const d = $$('#wd button', f).map((b, i) => b.getAttribute('aria-pressed') === 'true' ? i + 1 : 0).filter(Boolean);
     if (!d.length) return toast('Выбери хотя бы один день недели');
     const r = readForm(f); if (!r) return;
-    const x = { ...r, unit: f.unit.value.trim(), days: d.length === 7 ? null : d }, old = t && tmplOf(t.id);
+    const x = { ...r, unit: f.unit.value.trim().replace(/\s*[-–—]\s*/, '-'), days: d.length === 7 ? null : d, part: $('#parts [aria-pressed="true"]', f)?.dataset.p || '', key: $('#fkey', f).getAttribute('aria-checked') === 'true' }, old = t && tmplOf(t.id);
     if (old) Object.assign(old, x); else S.template.push({ id: uid(), ...x });
     syncToday(); save(); shut(); render(true);
   });
 }
 function permForm(p) {
   sheet(`<div class="top"><h2>${p?.id ? 'Постоянная задача' : 'Новая постоянная задача'}</h2>${closeBtn}</div>
-    ${nameField(p?.name || '', 'Что нужно сделать')}${catField(p?.cat || S.cats[0][0])}${ptsField(p?.pts ?? 10)}${noteField(p?.note || '')}
+    ${nameField(p?.name || '', 'Что нужно сделать')}${catField(p?.cat || S.cats[0][0])}${ptsField(p?.pts ?? 10)}<div class="f1"><span>Сделать до</span><input class="in" type="date" name="due" aria-label="Сделать до" value="${p?.due || ''}"><div class="chips" style="margin-top:8px">${[['Завтра', 1], ['Через неделю', 7], ['Через месяц', 30], ['Без срока', '']].map(c => `<button type="button" class="chip" data-a="due" data-d="${c[1] === '' ? '' : shift(S.day.date, c[1])}">${c[0]}</button>`).join('')}</div></div>${noteField(p?.note || '')}
     ${submitBtn(p?.id ? 'Сохранить' : 'Добавить')}${p?.id ? btn('delPerm', 'Удалить задачу', 'bad', `data-id="${p.id}"`) : ''}`,
   f => {
     const r = readForm(f); if (!r) return;
-    const x = { ...r, note: f.note.value.trim() }, old = p?.id && [...S.perm, ...S.permDone].find(q => q.id === p.id);
+    const x = { ...r, note: f.note.value.trim(), due: /^\d{4}-\d\d-\d\d$/.test(f.due.value) ? f.due.value : null }, old = p?.id && [...S.perm, ...S.permDone].find(q => q.id === p.id);
     if (old) Object.assign(old, x); else S.perm.push({ id: uid(), ...x, created: S.day.date, done: null });
     save(); shut(); render(true);
     if (p && !p.id) toast('Задача добавлена в «Сегодня», заметка осталась');
@@ -1044,10 +1126,10 @@ function lastVal(tid, before) {
   for (const d of Object.keys(S.days).sort().reverse()) if (d < before) { const r = S.days[d].find(x => x[0] === tid && x[3] && x[6] != null); if (r) return [d, r[6]]; }
   return null;
 }
-const valField = (i, u) => `<label class="f1"><span>Число, ${esc(u)}</span><input class="in bigin" name="val" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="10" value="${i.val != null ? String(i.val).replace('.', ',') : ''}"></label>`;
+const valField = (i, u) => scaleOf(u) ? `<div class="f1"><span>Оценка</span><div class="wd scale" id="sc">${Array.from({ length: scaleOf(u) }, (_, k) => `<button type="button" data-a="mark" data-v="${k + 1}" aria-pressed="${i.val === k + 1}">${k + 1}</button>`).join('')}</div><input type="hidden" name="val" value="${i.val ?? ''}"></div>` : `<label class="f1"><span>Число, ${esc(u)}</span><input class="in bigin" name="val" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="10" value="${i.val != null ? String(i.val).replace('.', ',') : ''}"></label>`;
 /* A slip like 937 for 93,7 is asked about once */
 function odd(f, v, l, u) {
-  if (!l || !l[1] || Math.abs(v - l[1]) / Math.abs(l[1]) < .25 || f.dataset.sure === String(v)) return false;
+  if (scaleOf(u) || !l || !l[1] || Math.abs(v - l[1]) / Math.abs(l[1]) < .25 || f.dataset.sure === String(v)) return false;
   f.dataset.sure = String(v); f.val.focus();
   toast(`В прошлый раз было ${nf(l[1])} ${u}. Если ${nf(v)} верно, нажми еще раз`);
   return true;
@@ -1055,15 +1137,15 @@ function odd(f, v, l, u) {
 const back = d => { if (d === S.day.date) { shut(); render(true); } else { render(true); daySheet(d); } };
 function valueForm(d, n) {
   const i = getItem(d, n), u = unitOf(i), l = lastVal(i.tid, d);
-  sheet(`<div class="top"><h2>${esc(i.name)}</h2>${closeBtn}</div>${valField(i, u)}${l ? `<p>Прошлая запись: <b>${nf(l[1])} ${esc(u)}</b>, ${dLong(l[0])}</p>` : ''}
+  sheet(`<div class="top"><h2>${esc(i.name)}</h2>${closeBtn}</div>${valField(i, u)}${l ? `<p>Прошлая запись: <b>${vu(l[1], u)}</b>, ${dLong(l[0])}</p>` : ''}
     ${submitBtn('Записать')}${btn('noVal', 'Отметить без числа', 'draw', `data-d="${d}" data-n="${n}"`)}`,
   f => {
     const v = parseNum(f.val.value);
-    if (v == null) { f.val.focus(); return toast('Введи число'); }
+    if (v == null) { f.val.focus(); return toast(scaleOf(u) ? 'Выбери оценку' : 'Введи число'); }
     if (odd(f, v, l, u)) return;
     setItem(d, n, { val: v, done: true }); back(d);
   });
-  $('[name=val]', dlg).focus();
+  if (!scaleOf(u)) $('[name=val]', dlg).focus();
 }
 function itemForm(d, n) {
   const i = getItem(d, n), u = unitOf(i), t = tmplOf(i.tid), l = u && lastVal(i.tid, d);
@@ -1077,10 +1159,10 @@ function itemForm(d, n) {
 }
 function daySheet(d) {
   const st = dayStat(d), y = dlg.open && dlg.dataset.d === d ? dlg.scrollTop : 0;
-  const unit = r => esc(tmplOf(r[0])?.unit || '');
+  const unit = r => tmplOf(r[0])?.unit || '';
   sheet(`<div class="top"><div><h2>${cap(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2><span class="sub">${ptsW(st.earned)}, сделано ${st.done} из ${st.rows.length}</span></div>${closeBtn}</div>
     <p>Забыл что-то отметить? Нажми на задачу.</p>
-    <ul class="list">${st.rows.map((r, n) => `<li class="row${r[3] ? ' on' : ''}"><button type="button" class="hit" data-a="tickOld" data-d="${d}" data-n="${n}" role="checkbox" aria-checked="${!!r[3]}">${box()}<span class="txt"><strong>${esc(r[1])}</strong>${(r[3] && r[6] != null) || r[5] ? `<span class="sub">${[r[3] && r[6] != null ? `${nf(r[6])} ${unit(r)}` : '', esc(r[5])].filter(Boolean).join('<br>')}</span>` : ''}</span><span class="num">${r[4] == null ? '?' : nf(r[4])}</span></button><button type="button" class="more" data-a="itemOld" data-d="${d}" data-n="${n}" aria-label="Заметка: ${esc(r[1])}">${I.more}</button></li>`).join('')}${st.perm.map(p => `<li class="row on gold"><div class="hit" style="padding-right:18px">${box(1)}<span class="txt"><strong>${esc(p.name)}</strong><span class="sub">Постоянная</span></span><span class="num">${nf(p.pts)}</span></div></li>`).join('')}</ul>
+    <ul class="list">${st.rows.map((r, n) => `<li class="row${r[3] ? ' on' : ''}"><button type="button" class="hit" data-a="tickOld" data-d="${d}" data-n="${n}" role="checkbox" aria-checked="${!!r[3]}">${box()}<span class="txt"><strong>${esc(r[1])}${r[7] ? star : ''}</strong>${(r[3] && r[6] != null) || r[5] ? `<span class="sub">${[r[3] && r[6] != null ? vu(r[6], unit(r)) : '', esc(r[5])].filter(Boolean).join('<br>')}</span>` : ''}</span><span class="num">${r[4] == null ? '?' : nf(r[4])}</span></button><button type="button" class="more" data-a="itemOld" data-d="${d}" data-n="${n}" aria-label="Заметка: ${esc(r[1])}">${I.more}</button></li>`).join('')}${st.perm.map(p => `<li class="row on gold"><div class="hit" style="padding-right:18px">${box(1)}<span class="txt"><strong>${esc(p.name)}</strong><span class="sub">Постоянная</span></span><span class="num">${nf(p.pts)}</span></div></li>`).join('')}</ul>
     ${btn('close', 'Готово', 'f shine')}${btn('delDay', 'Удалить день', 'bad', `data-d="${d}"`)}`);
   dlg.dataset.d = d; dlg.scrollTop = y;
 }
@@ -1091,7 +1173,7 @@ function settings() {
     <p>Если отмечаешь вечерние дела после полуночи, поставь, например, 03:00.</p><hr>
     <h2 style="font-size:18px;margin-bottom:6px">Google Таблица</h2>
     <p>${Link.on ? (Link.err ? `<span class="down">${esc(Link.err)}</span>` : 'Подключена: все изменения записываются сами.') : 'Не подключена: данные хранятся только на этом устройстве и пропадут, если удалить иконку приложения.'}</p>
-    ${btn('link', Link.on ? 'Открыть подключение' : 'Подключить таблицу', Link.on ? 'draw' : 'f shine')}<hr>
+    ${btn('link', Link.on ? 'Открыть подключение' : 'Подключить таблицу', Link.on ? 'draw' : 'f shine')}${Link.on ? `<hr><h2 style="font-size:18px;margin-bottom:6px">Напоминание в Telegram</h2><p>${Link.tg ? `Включено: сообщение приходит около ${Link.tg}:00.` : 'Вечером бот напишет, сколько очков набрано и что осталось.'}</p>${btn('tg', Link.tg ? 'Изменить' : 'Включить', Link.tg ? 'draw' : 'f shine')}` : ''}<hr>
     <h2 style="font-size:18px;margin-bottom:6px">Резервная копия</h2>
     <p>${b ? `Последняя копия: ${dLong(b)}.` : 'Копий еще не было.'}</p>
     ${btn('export', 'Сохранить копию')}${btn('copy', 'Скопировать текстом')}${btn('import', 'Загрузить из файла')}${btn('paste', 'Вставить текстом')}${btn('wipe', 'Удалить все данные', 'bad')}`);
@@ -1169,6 +1251,11 @@ const A = {
   delPerm(el) { undoable('Задача удалена', () => { S.perm = S.perm.filter(p => p.id !== el.dataset.id); }); },
   newTask() { taskForm(); }, editTask(el) { taskForm(tmplOf(rowId(el))); }, toTask(el) { taskForm(tmplOf(el.dataset.id)); },
   delTask(el) { undoable('Удалено из шаблона, в архиве осталось', () => { S.template = S.template.filter(t => t.id !== el.dataset.id); syncToday(); }); },
+  part(el) { const g = el.closest('.grp'), o = g.classList.toggle('open'); openPart[g.dataset.p] = o; el.setAttribute('aria-expanded', o); $('.b', g).inert = !o; },
+  pickPart(el) { $$('#parts .chip').forEach(c => c.setAttribute('aria-pressed', c === el)); },
+  toggleKey(el) { const o = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', o); $('.box', el).classList.toggle('on', o); },
+  due(el) { $('[name=due]', dlg).value = el.dataset.d; },
+  mark(el) { $$('#sc button').forEach(b => b.setAttribute('aria-pressed', b === el)); $('[name=val]', dlg).value = el.dataset.v; },
   pick(el) { $$('#cats .chip').forEach(c => c.setAttribute('aria-pressed', c === el)); $('[name=ncat]', dlg).hidden = true; },
   newCat() { $$('#cats .chip').forEach(c => c.setAttribute('aria-pressed', 'false')); const n = $('[name=ncat]', dlg); n.hidden = false; n.focus(); },
   step(el) { const n = $('[name=pts]', dlg); n.value = Math.max(0, Math.min(9999, (parseInt(n.value, 10) || 0) + +el.dataset.s)); },
@@ -1269,7 +1356,7 @@ document.addEventListener('keydown', e => {
 /* ---------- Google Sheet: the same data on every device ----------
    The state is cut into records (a task, a day, a note). The phone keeps the records as they were at the last
    exchange (base), so it knows what changed here and what changed in the sheet, and joins both sides. */
-const GAS = "/**\n * Task Manager: связь приложения с Google Таблицей.\n * Скрипт видит только таблицу, в которой он создан, и пишет в листы App_Days, App_Tasks, App_Notes и App_Sync.\n * Первое подключенное устройство запоминается, остальные входят по коду подключения из приложения.\n * @OnlyCurrentDoc\n */\n\n// Потерялись все устройства и код? Выбери вверху resetKey, нажми Run, затем подключи приложение заново по адресу Web app.\nfunction resetKey() {\n  PropertiesService.getScriptProperties().deleteProperty('KEY');\n}\n\nfunction doGet() {\n  return ContentService.createTextOutput('Скрипт Task Manager работает. Скопируй адрес этой страницы в приложение.');\n}\n\nfunction doPost(e) {\n  let q;\n  try { q = JSON.parse(e.postData.contents); } catch (x) { return answer({ error: 'format' }); }\n  if (!q || !/^[0-9a-f]{48}$/.test(q.key)) return answer({ error: 'key' });\n  const lock = LockService.getScriptLock();\n  if (!lock.tryLock(20000)) return answer({ error: 'busy' });\n  try {\n    const props = PropertiesService.getScriptProperties(), known = props.getProperty('KEY');\n    if (known ? known !== q.key : !q.claim) return answer({ error: 'key' });\n    const book = SpreadsheetApp.getActiveSpreadsheet(), a = sync(book, q);\n    if (!known) props.setProperty('KEY', q.key);\n    a.sheet = book.getId();\n    return answer(a);\n  }\n  catch (x) { return answer({ error: 'script', text: String(x) }); }\n  finally { lock.releaseLock(); }\n}\n\nfunction answer(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// App_Sync: строка на запись - имя, номер версии, содержимое (до трех ячеек по 45 000 знаков)\nconst PART = 45000, PARTS = 3;\n\nfunction sync(book, q) {\n  let sh = book.getSheetByName('App_Sync');\n  if (!sh) {\n    sh = book.insertSheet('App_Sync', book.getNumSheets());\n    sh.getRange(1, 1, 1, 2 + PARTS).setValues([['key', 'rev', 'data', 'data2', 'data3']]);\n    sh.getRange('A:A').setNumberFormat('@');\n    sh.getRange('C:E').setNumberFormat('@');\n    sh.hideSheet();\n  }\n  const last = sh.getLastRow();\n  const rows = last > 1 ? sh.getRange(2, 1, last - 1, 2 + PARTS).getValues().map(r => r.map(String)) : [];\n  const rev = rows.reduce((m, r) => Math.max(m, Number(r[1]) || 0), 0);\n  const text = r => r.slice(2).join('');\n\n  // В таблице есть то, чего приложение еще не видело: сначала отдаем это, ничего не записывая\n  if (q.rev !== rev) {\n    const reset = q.rev > rev, records = {};\n    rows.forEach(r => { if (reset || Number(r[1]) > q.rev) records[r[0]] = text(r) || null; });\n    return { v: 1, rev: rev, reset: reset, records: records };\n  }\n  const keys = Object.keys(q.changes || {});\n  if (!keys.length) return { v: 1, rev: rev, saved: true };\n\n  const at = {};\n  rows.forEach((r, i) => { at[r[0]] = i; });\n  const touched = [];\n  keys.forEach(k => {\n    const s = q.changes[k] === null ? '' : String(q.changes[k]);\n    if (s.length > PART * PARTS) throw new Error('Слишком длинная запись: ' + k);\n    const row = [k, rev + 1];\n    for (let i = 0; i < PARTS; i++) row.push(s.slice(i * PART, (i + 1) * PART));\n    if (at[k] === undefined) { at[k] = rows.length; rows.push(row); } else rows[at[k]] = row;\n    touched.push(at[k]);\n  });\n  room(sh, rows.length + 1);\n  if (touched.length > 15) sh.getRange(2, 1, rows.length, 2 + PARTS).setValues(rows);\n  else touched.forEach(i => sh.getRange(i + 2, 1, 1, 2 + PARTS).setValues([rows[i]]));\n\n  const all = {};\n  rows.forEach(r => { const s = text(r.map(String)); if (s) all[r[0]] = JSON.parse(s); });\n  let view = '';\n  try { show(book, all, keys); } catch (x) { view = String(x); } // данные уже записаны, не обновился только вид\n  SpreadsheetApp.flush();\n  return { v: 1, rev: rev + 1, saved: true, view: view };\n}\n\n// Листы для чтения: заполняются заново из App_Sync, правки в них приложение не видит\nfunction show(book, all, keys) {\n  const some = p => keys.some(k => k.indexOf(p) === 0), pick = p => Object.keys(all).filter(k => k.indexOf(p) === 0);\n  if (some('d:')) {\n    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number'];\n    const sh = page(book, 'App_Days', head), from = keys.filter(k => k.indexOf('d:') === 0).sort()[0].slice(2);\n    // Дни идут по порядку, поэтому переписывается только хвост с первой измененной даты\n    const last = sh.getLastRow(), dates = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];\n    let n = 0;\n    while (n < dates.length && dates[n][0] < from) n++;\n    const out = [];\n    pick('d:').sort().forEach(k => {\n      const d = k.slice(2);\n      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], r[3] ? r[4] || 0 : 0, safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6]]));\n    });\n    fill(sh, n + 2, out, head.length);\n  }\n  if (some('t:') || some('p:') || some('order')) {\n    const head = ['Type', 'Task', 'Category', 'Points', 'Created Date', 'Completed Date', 'Notes'];\n    const order = all.order || [], daily = pick('t:').sort((a, b) => order.indexOf(a.slice(2)) - order.indexOf(b.slice(2))).map(k => all[k]);\n    const perm = pick('p:').map(k => all[k]).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(b.done || b.created).localeCompare(String(a.done || a.created)));\n    fill(page(book, 'App_Tasks', head), 2, daily.map(t => ['Daily', safe(t.name), safe(t.cat), t.pts, '', '', ''])\n      .concat(perm.map(p => ['Permanent', safe(p.name), safe(p.cat), p.pts, p.created, p.done || '', safe(p.note)])), head.length);\n  }\n  if (some('n:')) {\n    const tz = book.getSpreadsheetTimeZone(), when = ms => Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm');\n    const notes = pick('n:').map(k => all[k]).sort((a, b) => b.at - a.at);\n    fill(page(book, 'App_Notes', ['Date', 'Note']), 2, notes.map(x => [when(x.at), safe(x.text)]), 2);\n  }\n}\n\nfunction page(book, name, head) {\n  let sh = book.getSheetByName(name);\n  if (!sh) {\n    sh = book.insertSheet(name, book.getNumSheets());\n    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#d9eaf7');\n    sh.setFrozenRows(1);\n    if (name === 'App_Tasks') sh.getRange('E:F').setNumberFormat('yyyy-mm-dd');\n    if (name === 'App_Days') sh.getRange('A:A').setNumberFormat('yyyy-mm-dd');\n    if (name === 'App_Notes') { sh.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm'); sh.setColumnWidth(2, 700); sh.getRange('B:B').setWrap(true); }\n  }\n  return sh;\n}\n\nfunction fill(sh, row, data, width) {\n  const last = sh.getLastRow();\n  if (last >= row) sh.getRange(row, 1, last - row + 1, width).clearContent();\n  if (!data.length) return;\n  room(sh, row + data.length);\n  sh.getRange(row, 1, data.length, width).setValues(data);\n}\n\nfunction room(sh, need) {\n  const max = sh.getMaxRows();\n  if (max < need) sh.insertRowsAfter(max, need - max + 300);\n}\n\n// Текст, похожий на формулу, остается текстом\nfunction safe(s) {\n  s = String(s === null || s === undefined ? '' : s);\n  return /^[=+\\-@']/.test(s) ? \"'\" + s : s;\n}\n";
+const GAS = "/**\n * Task Manager: связь приложения с Google Таблицей.\n * Скрипт видит только таблицу, в которой он создан, и пишет в листы App_Days, App_Tasks, App_Notes и App_Sync.\n * Первое подключенное устройство запоминается, остальные входят по коду подключения из приложения.\n * Вечером по просьбе приложения пишет в Telegram через твоего бота.\n * @OnlyCurrentDoc\n */\n\n// Потерялись все устройства и код? Выбери вверху resetKey, нажми Run, затем подключи приложение заново по адресу Web app.\nfunction resetKey() {\n  PropertiesService.getScriptProperties().deleteProperty('KEY');\n}\n\nfunction doGet() {\n  return ContentService.createTextOutput('Скрипт Task Manager работает. Скопируй адрес этой страницы в приложение.');\n}\n\nfunction doPost(e) {\n  let q;\n  try { q = JSON.parse(e.postData.contents); } catch (x) { return answer({ error: 'format' }); }\n  if (!q || !/^[0-9a-f]{48}$/.test(q.key)) return answer({ error: 'key' });\n  const lock = LockService.getScriptLock();\n  if (!lock.tryLock(20000)) return answer({ error: 'busy' });\n  try {\n    const props = PropertiesService.getScriptProperties(), known = props.getProperty('KEY');\n    if (known ? known !== q.key : !q.claim) return answer({ error: 'key' });\n    if (!(q.app >= 2)) return answer({ error: 'script', text: 'вышла новая версия приложения, обнови страницу два раза' });\n    const book = SpreadsheetApp.getActiveSpreadsheet(), a = q.tg ? telegram(props, q.tg) : sync(book, q);\n    if (!known) props.setProperty('KEY', q.key);\n    a.sheet = book.getId();\n    a.tg = Number(props.getProperty('TG_HOUR')) || null;\n    return answer(a);\n  }\n  catch (x) { return answer(x && x.tg ? { error: 'tg', text: x.tg } : { error: 'script', text: String(x) }); }\n  finally { lock.releaseLock(); }\n}\n\nfunction answer(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// App_Sync: строка на запись - имя, номер версии, содержимое (до трех ячеек по 45 000 знаков)\nconst PART = 45000, PARTS = 3;\n\nfunction sync(book, q) {\n  let sh = book.getSheetByName('App_Sync');\n  if (!sh) {\n    sh = book.insertSheet('App_Sync', book.getNumSheets());\n    sh.getRange(1, 1, 1, 2 + PARTS).setValues([['key', 'rev', 'data', 'data2', 'data3']]);\n    sh.getRange('A:A').setNumberFormat('@');\n    sh.getRange('C:E').setNumberFormat('@');\n    sh.hideSheet();\n  }\n  const last = sh.getLastRow();\n  const rows = last > 1 ? sh.getRange(2, 1, last - 1, 2 + PARTS).getValues().map(r => r.map(String)) : [];\n  const rev = rows.reduce((m, r) => Math.max(m, Number(r[1]) || 0), 0);\n  const text = r => r.slice(2).join('');\n\n  // В таблице есть то, чего приложение еще не видело: сначала отдаем это, ничего не записывая\n  if (q.rev !== rev) {\n    const reset = q.rev > rev, records = {};\n    rows.forEach(r => { if (reset || Number(r[1]) > q.rev) records[r[0]] = text(r) || null; });\n    return { v: 1, rev: rev, reset: reset, records: records };\n  }\n  const keys = Object.keys(q.changes || {});\n  if (!keys.length) return { v: 1, rev: rev, saved: true };\n\n  const at = {};\n  rows.forEach((r, i) => { at[r[0]] = i; });\n  const touched = [];\n  keys.forEach(k => {\n    const s = q.changes[k] === null ? '' : String(q.changes[k]);\n    if (s.length > PART * PARTS) throw new Error('Слишком длинная запись: ' + k);\n    const row = [k, rev + 1];\n    for (let i = 0; i < PARTS; i++) row.push(s.slice(i * PART, (i + 1) * PART));\n    if (at[k] === undefined) { at[k] = rows.length; rows.push(row); } else rows[at[k]] = row;\n    touched.push(at[k]);\n  });\n  room(sh, rows.length + 1);\n  if (touched.length > 15) sh.getRange(2, 1, rows.length, 2 + PARTS).setValues(rows);\n  else touched.forEach(i => sh.getRange(i + 2, 1, 1, 2 + PARTS).setValues([rows[i]]));\n\n  const all = records(rows);\n  let view = '';\n  try { show(book, all, keys); } catch (x) { view = String(x); } // данные уже записаны, не обновился только вид\n  SpreadsheetApp.flush();\n  return { v: 1, rev: rev + 1, saved: true, view: view };\n}\n\nfunction records(rows) {\n  const all = {};\n  rows.forEach(r => { const s = r.slice(2).map(String).join(''); if (s) all[String(r[0])] = JSON.parse(s); });\n  return all;\n}\n\n// --- Telegram: токен бота лежит только в свойствах этого скрипта ---\nfunction telegram(props, c) {\n  const drop = () => ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'evening') ScriptApp.deleteTrigger(t); });\n  if (c.test) { evening(true); return { v: 2 }; }\n  if (c.off) { drop(); ['TG_TOKEN', 'TG_CHAT', 'TG_HOUR'].forEach(k => props.deleteProperty(k)); return { v: 2 }; }\n  const hour = Math.min(23, Math.max(18, Math.round(Number(c.hour)) || 21));\n  if (c.token) {\n    const r = bot(c.token, 'getUpdates', { limit: 100 });\n    if (r.error_code === 409) throw { tg: 'Этот бот уже занят другим сервисом. Создай для приложения отдельного бота' };\n    if (!r.ok) throw { tg: 'Telegram не принял токен. Скопируй его у @BotFather еще раз' };\n    const m = r.result.map(u => u.message || u.edited_message).filter(x => x && x.chat && x.chat.type === 'private').pop();\n    if (!m) throw { tg: 'Бот найден, но ты ему еще не писал. Открой бота в Telegram, отправь любое сообщение и нажми «Включить» еще раз' };\n    const hi = bot(c.token, 'sendMessage', { chat_id: m.chat.id, text: 'Связь есть. Буду писать около ' + hour + ':00: сколько набрано и что осталось.' });\n    if (!hi.ok) throw { tg: 'Бот не смог написать: ' + hi.description };\n    props.setProperty('TG_TOKEN', c.token);\n    props.setProperty('TG_CHAT', String(m.chat.id));\n  } else if (!props.getProperty('TG_TOKEN')) throw { tg: 'Нужен токен бота' };\n  if (c.app) props.setProperty('TG_APP', String(c.app).slice(0, 200));\n  drop();\n  ScriptApp.newTrigger('evening').timeBased().everyDays(1).atHour(hour).nearMinute(0).inTimezone(SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone()).create();\n  props.setProperty('TG_HOUR', String(hour));\n  return { v: 2 };\n}\n\nfunction bot(token, method, data) {\n  const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'post', contentType: 'application/json', payload: JSON.stringify(data), muteHttpExceptions: true });\n  try { return JSON.parse(r.getContentText()); } catch (x) { return { ok: false, description: 'нет ответа' }; }\n}\n\n// Запускается каждый вечер сам\nfunction evening(loud) {\n  const props = PropertiesService.getScriptProperties(), token = props.getProperty('TG_TOKEN'), chat = props.getProperty('TG_CHAT');\n  if (!token || !chat) { if (loud === true) throw { tg: 'Напоминание не включено' }; return; }\n  const book = SpreadsheetApp.getActiveSpreadsheet(), sh = book.getSheetByName('App_Sync'), last = sh ? sh.getLastRow() : 0;\n  const all = last > 1 ? records(sh.getRange(2, 1, last - 1, 2 + PARTS).getValues()) : {};\n  const r = bot(token, 'sendMessage', { chat_id: chat, text: report(all, book.getSpreadsheetTimeZone(), props.getProperty('TG_APP') || ''), link_preview_options: { is_disabled: true } });\n  if (!r.ok && loud === true) throw { tg: 'Бот не смог написать: ' + r.description };\n}\n\nfunction report(all, tz, app) {\n  const now = new Date(), day = Utilities.formatDate(now, tz, 'yyyy-MM-dd'), week = Number(Utilities.formatDate(now, tz, 'u'));\n  const order = all.order || [], tmpl = {};\n  Object.keys(all).forEach(k => { if (k.indexOf('t:') === 0) tmpl[k.slice(2)] = all[k]; });\n  // День без единой отметки приложение не присылает: тогда список берется из шаблона\n  const rows = all['d:' + day] || Object.keys(tmpl).filter(id => !tmpl[id].days || tmpl[id].days.indexOf(week) >= 0)\n    .sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(id => [id, tmpl[id].name, tmpl[id].cat, 0, tmpl[id].pts, '', null, tmpl[id].key ? 1 : 0]);\n  const perm = Object.keys(all).filter(k => k.indexOf('p:') === 0).map(k => all[k]);\n  const sum = a => a.reduce((t, x) => t + (Number(x) || 0), 0);\n  const got = sum(rows.filter(r => r[3]).map(r => r[4])) + sum(perm.filter(p => p.done === day).map(p => p.pts)), max = sum(rows.map(r => r[4]));\n  const main = rows.filter(r => r[7]), left = rows.filter(r => !r[3]), out = [];\n  const part = r => (tmpl[r[0]] || {}).part, short = t => t.length > 80 ? t.slice(0, 78).trim() + '...' : t, list = a => a.map(r => '- ' + short(r[1]));\n  out.push('Сегодня ' + got + ' из ' + max + '.' + (main.length ? ' Минимум: ' + main.filter(r => r[3]).length + ' из ' + main.length + (main.every(r => r[3]) ? ', день засчитан.' : '.') : ''));\n  if (rows.length && !left.length) out.push('', 'Все дела сделаны.');\n  const must = left.filter(r => r[7]), rest = left.filter(r => !r[7] && part(r) !== 'm'), am = left.filter(r => !r[7] && part(r) === 'm').length;\n  if (must.length) out.push.apply(out, ['', 'Осталось до минимума:'].concat(list(must)));\n  if (rest.length) out.push.apply(out, ['', must.length ? 'Еще можно успеть:' : 'Осталось:'].concat(list(rest.slice(0, 8)), rest.length > 8 ? ['и еще ' + (rest.length - 8)] : []));\n  if (am) out.push('', 'Утренних дел без отметки: ' + am + '. Если сделал, отметь.');\n  const days = d => Math.round((Date.parse(d) - Date.parse(day)) / 864e5);\n  const due = perm.filter(p => !p.done && p.due && days(p.due) <= 1).sort((a, b) => a.due < b.due ? -1 : 1);\n  if (due.length) out.push.apply(out, ['', 'Сроки:'].concat(due.map(p => '- ' + short(p.name) + ': ' + (days(p.due) < 0 ? 'просрочено, дней: ' + -days(p.due) : days(p.due) ? 'завтра' : 'сегодня'))));\n  if (app) out.push('', app);\n  return out.join('\\n').slice(0, 4000);\n}\n\n// Листы для чтения: заполняются заново из App_Sync, правки в них приложение не видит\nfunction show(book, all, keys) {\n  const some = p => keys.some(k => k.indexOf(p) === 0), pick = p => Object.keys(all).filter(k => k.indexOf(p) === 0);\n  if (some('d:')) {\n    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number', 'Minimum'];\n    const sh = page(book, 'App_Days', head), from = keys.filter(k => k.indexOf('d:') === 0).sort()[0].slice(2);\n    // Дни идут по порядку, поэтому переписывается только хвост с первой измененной даты\n    const last = sh.getLastRow(), dates = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];\n    let n = 0;\n    while (n < dates.length && dates[n][0] < from) n++;\n    const out = [];\n    pick('d:').sort().forEach(k => {\n      const d = k.slice(2);\n      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], r[3] ? r[4] || 0 : 0, safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6], !!r[7]]));\n    });\n    fill(sh, n + 2, out, head.length);\n  }\n  if (some('t:') || some('p:') || some('order')) {\n    const head = ['Type', 'Task', 'Category', 'Points', 'Created Date', 'Completed Date', 'Notes', 'Due Date', 'Part of Day', 'Minimum'];\n    const when = { m: 'Утро', d: 'День', e: 'Вечер' };\n    const order = all.order || [], daily = pick('t:').sort((a, b) => order.indexOf(a.slice(2)) - order.indexOf(b.slice(2))).map(k => all[k]);\n    const perm = pick('p:').map(k => all[k]).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(b.done || b.created).localeCompare(String(a.done || a.created)));\n    fill(page(book, 'App_Tasks', head), 2, daily.map(t => ['Daily', safe(t.name), safe(t.cat), t.pts, '', '', '', '', when[t.part] || '', !!t.key])\n      .concat(perm.map(p => ['Permanent', safe(p.name), safe(p.cat), p.pts, p.created, p.done || '', safe(p.note), p.due || '', '', ''])), head.length);\n  }\n  if (some('n:')) {\n    const tz = book.getSpreadsheetTimeZone(), when = ms => Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm');\n    const notes = pick('n:').map(k => all[k]).sort((a, b) => b.at - a.at);\n    fill(page(book, 'App_Notes', ['Date', 'Note']), 2, notes.map(x => [when(x.at), safe(x.text)]), 2);\n  }\n}\n\nfunction page(book, name, head) {\n  let sh = book.getSheetByName(name);\n  if (!sh) {\n    sh = book.insertSheet(name, book.getNumSheets());\n    sh.setFrozenRows(1);\n    if (name === 'App_Days') sh.getRange('A:A').setNumberFormat('yyyy-mm-dd');\n    if (name === 'App_Notes') { sh.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm'); sh.setColumnWidth(2, 700); sh.getRange('B:B').setWrap(true); }\n  }\n  // Шапка дописывается, когда в новой версии появились столбцы\n  if (sh.getLastColumn() < head.length) {\n    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#d9eaf7');\n    if (name === 'App_Tasks') { sh.getRange('E:F').setNumberFormat('yyyy-mm-dd'); sh.getRange('H:H').setNumberFormat('yyyy-mm-dd'); }\n  }\n  return sh;\n}\n\nfunction fill(sh, row, data, width) {\n  const last = sh.getLastRow();\n  if (last >= row) sh.getRange(row, 1, last - row + 1, width).clearContent();\n  if (!data.length) return;\n  room(sh, row + data.length);\n  sh.getRange(row, 1, data.length, width).setValues(data);\n}\n\nfunction room(sh, need) {\n  const max = sh.getMaxRows();\n  if (max < need) sh.insertRowsAfter(max, need - max + 300);\n}\n\n// Текст, похожий на формулу, остается текстом\nfunction safe(s) {\n  s = String(s === null || s === undefined ? '' : s);\n  return /^[=+\\-@']/.test(s) ? \"'\" + s : s;\n}\n";
 const LINK = KEY + '.link', BASE = KEY + '.base';
 const Link = (() => {
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -1288,7 +1375,7 @@ const Link = (() => {
   /* --- state <-> records --- */
   const rowKey = r => r[0] || '~' + r[1];
   const obj = (o, f) => JSON.stringify(Object.fromEntries(f.map(k => [k, o[k] ?? null])));
-  const TF = ['name', 'cat', 'pts', 'unit', 'days'], PF = ['name', 'cat', 'pts', 'created', 'done', 'note'], NF2 = ['text', 'at', 'ed'];
+  const TF = ['name', 'cat', 'pts', 'unit', 'days', 'part', 'key'], PF = ['name', 'cat', 'pts', 'created', 'done', 'note', 'due'], NF2 = ['text', 'at', 'ed'];
   function toMap() {
     const m = {};
     for (const t of S.template) m['t:' + t.id] = obj(t, TF);
@@ -1324,7 +1411,7 @@ const Link = (() => {
     const mk = a => new Map((a || []).map(x => [rowKey(x), x])), B = mk(b), L = mk(l), R = mk(r), out = [];
     for (const k of new Set([...L.keys(), ...R.keys()])) {
       const x = B.get(k), y = L.get(k), z = R.get(k), same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
-      if (y && z) { const o = x || [y[0], z[1], z[2], 0, z[4], '', null]; out.push(y.map((v, i) => field(o[i], v, z[i]))); }
+      if (y && z) { const o = x || [y[0], z[1], z[2], 0, z[4], '', null]; const w = Array.from({ length: Math.max(y.length, z.length) }, (_, i) => field(o[i], y[i], z[i])); out.push(w[7] ? w : w.slice(0, 7)); }
       else if (y ? !(x && same(x, y)) : !(x && same(x, z))) out.push(y || z);
     }
     return out;
@@ -1355,12 +1442,14 @@ const Link = (() => {
   async function post(body, to = link) {
     let r, t;
     // text/plain keeps the browser from asking Google for a permission that Apps Script can't give
-    try { r = await fetch(to.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: to.key, ...body }), redirect: 'follow', signal: AbortSignal.timeout?.(45000) }); t = await r.text(); }
+    try { r = await fetch(to.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: to.key, app: 2, ...body }), redirect: 'follow', signal: AbortSignal.timeout?.(45000) }); t = await r.text(); }
     catch (e) { throw new Error(navigator.onLine === false ? 'Нет интернета. Данные запишутся, когда он появится' : 'Google не отвечает. Проверь интернет и что доступ к скрипту - «Все» (Anyone)'); }
     let a; try { a = JSON.parse(t); } catch (e) { throw new Error('Google вернул страницу вместо данных. Проверь, что доступ к скрипту - «Все» (Anyone)'); }
     if (a.error === 'key') throw new Error('Эта таблица уже подключена к другому устройству. Скопируй на нем код подключения и вставь сюда');
     if (a.error === 'busy') throw new Error('Таблица занята. Попробую еще раз');
+    if (a.error === 'tg') throw new Error(a.text);
     if (a.error) throw new Error('Ошибка скрипта: ' + (a.text || a.error));
+    if ('tg' in a && to === link && link.tg !== a.tg) { link.tg = a.tg; keep(); }
     return a;
   }
   const changes = m => { const c = {}; for (const k of new Set([...Object.keys(m), ...Object.keys(base.map)])) if (!eq(m[k], base.map[k])) c[k] = m[k] ?? null; return c; };
@@ -1417,6 +1506,26 @@ const Link = (() => {
       ${submitBtn('Подключить')}<hr>
       <div class="f1"><span>Адреса еще нет? Создай таблицу</span><ol class="steps"><li>Открой <a href="https://sheets.new" target="_blank" rel="noopener">новую Google Таблицу</a>, в меню Extensions (Расширения) выбери Apps Script.</li><li>Нажми «Скопировать скрипт» ниже, замени им все в редакторе и нажми на значок дискеты.</li><li>Deploy (Начать развертывание), New deployment (Новое развертывание), шестеренка, Web app (Веб-приложение).</li><li>Execute as (Запуск от имени): <b>Me (От моего имени)</b>. Who has access (У кого есть доступ): <b>Anyone (Все)</b>.</li><li>Нажми Deploy и разреши доступ. Google предупредит, что приложение не проверено: это твой скрипт, нажми Advanced (Дополнительные настройки) и перейди к проекту.</li><li>Скопируй адрес Web app, он заканчивается на /exec, и вставь его выше.</li></ol></div>${btn('linkCopy', 'Скопировать скрипт')}`, connect);
   }
+  function tgForm() {
+    const h = link.tg || 21;
+    sheet(`<div class="top"><h2>Напоминание в Telegram</h2>${closeBtn}</div>
+      ${link.tg ? `<p>Включено, сообщение приходит около <b>${link.tg}:00</b>. Google запускает его с точностью до 15 минут.</p>` : `<ol class="steps"><li>В Telegram открой <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, отправь /newbot, придумай имя и адрес бота.</li><li>Скопируй токен: длинная строка с двоеточием.</li><li>Открой своего нового бота и нажми «Start», иначе он не сможет тебе писать.</li></ol><div style="height:14px"></div>
+      <label class="f1"><span>Токен бота</span><input class="in" name="token" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="123456789:AA..."></label>`}
+      <label class="f1"><span>Когда писать</span><select class="in" name="hour">${[18, 19, 20, 21, 22, 23].map(x => `<option value="${x}"${x === h ? ' selected' : ''}>около ${x}:00</option>`).join('')}</select></label>
+      ${submitBtn(link.tg ? 'Сохранить' : 'Включить')}${link.tg ? btn('tgTest', 'Прислать сейчас') + btn('tgOff', 'Выключить', 'bad') : '<p style="margin-top:14px">Токен хранится только в скрипте твоей таблицы, в приложении он не остается.</p>'}`, f => {
+      const token = f.token?.value.trim();
+      if (f.token && !/^\d{6,}:[\w-]{30,}$/.test(token)) { f.token.focus(); return toast('Токен выглядит иначе: цифры, двоеточие и длинная строка'); }
+      tgSend({ token, hour: +f.hour.value, app: location.origin + location.pathname }, `Готово, проверь Telegram. Буду писать около ${f.hour.value}:00`, $('.btn.f', f));
+    });
+  }
+  async function tgSend(tg, ok, b) {
+    const was = b?.textContent; if (b) { b.disabled = true; b.textContent = 'Связываюсь с ботом...'; }
+    try {
+      const a = await post({ tg });
+      if (!('tg' in a)) throw new Error('Скрипт в таблице старой версии, его нужно обновить');
+      shut(); toast(ok);
+    } catch (e) { if (b) { b.disabled = false; b.textContent = was; } toast(e.message); }
+  }
   async function connect(f) {
     const s = f.url.value.trim();
     let to = null, claim = false;
@@ -1441,7 +1550,7 @@ const Link = (() => {
   }
   function forget(all) { const was = [link, base]; clearTimeout(timer); link = all ? {} : { key: link.key }; base = { rev: 0, map: {} }; err = ''; if (all) localStorage.removeItem(LINK); else keep(); localStorage.removeItem(BASE); return () => { [link, base] = was; keep(); keepBase(); plan(); }; }
   return {
-    plan, run, form, copyScript, forget, show,
+    plan, run, form, copyScript, tgForm, tgSend, get tg() { return link.tg; }, forget, show,
     get on() { return on(); }, get at() { return base.at; }, get err() { return err; }, get state() { return { link, base, running, err }; },
     newBase() { base = { rev: 0, map: {} }; keepBase(); },
     code: () => copyText(code(), 'Код скопирован. Вставь его на другом устройстве'),
@@ -1492,6 +1601,7 @@ async function copyText(text, ok) { try { await navigator.clipboard.writeText(te
 
 Object.assign(A, {
   link() { Link.form(); }, linkCopy: Link.copyScript, linkCode: Link.code, linkOpen: Link.open,
+  tg: Link.tgForm, tgTest(el) { Link.tgSend({ test: true }, 'Отправлено, проверь Telegram', el); }, tgOff(el) { Link.tgSend({ off: true }, 'Напоминание выключено', el); },
   linkNow() { Link.run(true); },
   linkOff() { ask('Отключить таблицу?', 'Данные останутся и в приложении, и в таблице, но новые отметки в таблицу записываться не будут.', 'Отключить', () => { Link.forget(); shut(); render(true); toast('Таблица отключена'); }, true); },
   addNote() {
@@ -1511,7 +1621,11 @@ Object.assign(A, {
 /* ---------- Life of the page ---------- */
 /* Midnight never closes an open form: the new day starts after it */
 function busy() { return (dlg.open && !$('#lstate', dlg)) || !!$('.drag') || !!document.activeElement?.matches('#draft,#find'); }
-function tick() { if (S && !dlg.open && !busy() && rollover()) render(); }
+function tick() {
+  if (!S || dlg.open || busy()) return;
+  if (rollover()) { openPart = {}; return render(); }
+  if (tab === 'today' && shownPart && shownPart !== partNow()) { openPart = {}; render(true); } // the next part of the day opens by itself
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); if (document.hidden) { keepNote(); Link.run(); } else Link.plan(400); });
 setInterval(tick, 20000);
 setInterval(() => { if (!document.hidden) Link.plan(0); }, 90000);
@@ -1522,7 +1636,14 @@ addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; ren
 addEventListener('scroll', () => { $('#cap').classList.toggle('on', scrollY > 8); hideTip(); }, { passive: true });
 const vv = window.visualViewport;
 if (vv) { const kb = () => dlg.style.setProperty('--kb', Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'); vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); }
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* A new version installs in the background and opens by itself at a quiet moment */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let fresh = false;
+  const turn = () => { if (fresh && !busy() && !dlg.open && !undoFn) location.reload(); };
+  sw.addEventListener('controllerchange', () => { if (had) { fresh = true; turn(); } });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => { const look = () => r.update().catch(() => {}); setInterval(look, 18e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) { look(); turn(); } }); }).catch(() => {});
+  setInterval(turn, 5000);
+}
 if (S) { rollover(); Sky.set(dayShare(), true); }
 render();
 Link.plan(300);

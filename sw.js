@@ -1,10 +1,10 @@
-// Opens from the cache at once, also with no internet. A new version is fetched
-// in the background and shows at the next start.
-const CACHE = 'task-manager-v4';
+// Opens from the cache at once, also with no internet. A change of this file installs a new version,
+// and the page reloads itself when nobody is busy with it.
+const CACHE = 'task-manager-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   // Only this app's old caches: other pages of the same github.io address keep theirs
