@@ -1405,7 +1405,8 @@ const Link = (() => {
   }
 
   /* --- joining: b = before, l = here, r = in the sheet --- */
-  const field = (b, l, r) => { const [x, y, z] = [b, l, r].map(v => JSON.stringify(v ?? null)); return y === x ? r : l; };
+  // an empty field is the same as a field that an older version did not know
+  const field = (b, l, r) => { const [x, y, z] = [b, l, r].map(v => v === '' || v === false ? 'null' : JSON.stringify(v ?? null)); return y === x ? r : l; };
   function list(b, l, r) { const was = new Set(b), here = new Set(l), there = new Set(r); return [...l.filter(x => there.has(x) || !was.has(x)), ...r.filter(x => !here.has(x) && !was.has(x))]; }
   function dayRows(b, l, r) {
     const mk = a => new Map((a || []).map(x => [rowKey(x), x])), B = mk(b), L = mk(l), R = mk(r), out = [];
