@@ -6,6 +6,12 @@
  * @OnlyCurrentDoc
  */
 
+// Запускается один раз вручную из редактора: Google покажет окно с разрешениями, которых не хватает для напоминаний
+function allowTelegram() {
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/spreadsheets.currentonly', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp']);
+  console.log('Разрешения на месте, можно включать бота в приложении');
+}
+
 function doGet() {
   return ContentService.createTextOutput('Скрипт Task Manager работает. Скопируй адрес этой страницы в приложение.');
 }
