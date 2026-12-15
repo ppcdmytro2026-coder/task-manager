@@ -73,7 +73,7 @@ b, strong { color: var(--white); }
 #view {
   position: relative; z-index: 1;
   max-width: 600px; margin: 0 auto;
-  padding: calc(var(--sat) + 16px) 12px calc(var(--tabs) + var(--sab) + 40px);
+  padding: calc(var(--sat) + 16px) 12px calc(var(--tabs) + var(--sab) + 92px);
   display: grid; gap: 14px;
 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 18px; }
@@ -337,8 +337,7 @@ textarea.in { resize: none; display: block; line-height: 1.35; }
 /* Notes, Google Sheet */
 .icos { display: flex; flex: none; }
 .stack { display: grid; gap: 14px; }
-.thought { white-space: pre-line; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
-#draft { min-height: 96px; background: rgba(255, 255, 255, .07); }
+.txt .thought { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .find { background: var(--panel); }
 #cloud .no, #cloud.bad .ok { display: none; }
 #cloud.bad { color: var(--red); }
@@ -403,6 +402,16 @@ input[type="date"].in { min-width: 0; text-align: left; }
 .row.late:not(.on) > .hit .txt strong { color: #ffc9c5; }
 .grp.late > .tog .gc { --k: var(--red); }
 .gn i.down { color: var(--red); font-weight: 600; }
+
+/* The plus: a new task on "Today", a new note on "Notes" */
+#fab { position: fixed; z-index: 4; right: max(16px, calc(50% - 284px)); bottom: calc(var(--tabs) + var(--sab) + 16px); width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--dark); box-shadow: 0 8px 24px rgb(0 0 0 / .45); transition: transform .25s var(--ease), scale .14s var(--ease); }
+#fab[hidden] { display: none; }
+#fab svg { width: 28px; height: 28px; }
+#fab:active { scale: .93; }
+body:has(> #toast.show) #fab { transform: translateY(-76px); }
+.sw.kind { margin-bottom: 8px; }
+.nh { font-size: 20px; font-weight: 700; color: var(--white); min-height: 56px; margin-bottom: 10px; }
+.nb { line-height: 1.5; margin-bottom: 16px; }
 </style>
 </head>
 <body>
@@ -417,6 +426,7 @@ input[type="date"].in { min-width: 0; text-align: left; }
 <button data-a="tab" data-t="arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="5" width="17" height="15.5" rx="4"/><path pathLength="1" d="M3.5 10h17M8 3v4M16 3v4"/></svg>Архив</button>
 <button data-a="tab" data-t="tmpl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect pathLength="1" x="3.5" y="4" width="5" height="5" rx="1.6"/><rect pathLength="1" x="3.5" y="15" width="5" height="5" rx="1.6"/><path pathLength="1" d="M13 6.5h7.5M13 17.5h7.5"/></svg>Шаблон</button>
 </div></nav>
+<button type="button" id="fab" data-a="add" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 <div id="tip" role="tooltip"></div>
@@ -1082,6 +1092,7 @@ function render(keep) {
   const y = scrollY, v = $('#view');
   sel = null; hideTip();
   $('#tabs').hidden = !S;
+  const fab = $('#fab'); fab.hidden = !S || !['today', 'notes'].includes(tab); fab.setAttribute('aria-label', tab === 'notes' ? 'Новая заметка' : 'Новая задача');
   v.classList.remove('enter');
   try {
     if (S) rollover();
@@ -1170,9 +1181,11 @@ function subsState() {
   $('#unitf', f).hidden = n > 0;
   $('#subt', f).textContent = n ? `Всего за задачу: ${nf(p)} + ${nf(bonus)} = ${ptsW(p + bonus)}` : 'Для сложной задачи: у каждого шага свои очки, под задачей растет зеленая полоска.';
 }
-function taskForm(t) {
+/* The plus on "Today": one form, the kind is chosen at the top */
+const kindSw = k => `<div class="sw kind" role="group" aria-label="Какая задача">${[['perm', 'Постоянная'], ['day', 'Ежедневная']].map(x => `<button type="button" data-a="kind" data-k="${x[0]}" aria-pressed="${x[0] === k}">${x[1]}</button>`).join('')}</div><p class="sub">${k === 'perm' ? 'Разовое дело: висит, пока не сделаешь.' : 'Появляется каждый день, когда запланирована.'}</p>`;
+function taskForm(t, pick) {
   const days = t?.days || [1, 2, 3, 4, 5, 6, 7];
-  sheet(`<div class="top"><h2>${t ? 'Ежедневная задача' : 'Новая ежедневная задача'}</h2>${closeBtn}</div>
+  sheet(`<div class="top"><h2>${t ? 'Ежедневная задача' : pick ? 'Новая задача' : 'Новая ежедневная задача'}</h2>${closeBtn}</div>${pick ? kindSw('day') : ''}
     ${nameField(t?.name || '', 'Например, прочитать 10 страниц')}${catField(t?.cat || S.cats[0][0])}
     <div class="f1"><span>Подзадачи</span><div id="subs">${(t?.subs || []).map(subField).join('')}</div><button type="button" class="pill draw" data-a="subAdd">Добавить подзадачу</button><p class="sub" id="subt" style="margin:10px 0 0"></p></div>
     ${ptsField(t?.pts ?? 5)}
@@ -1193,8 +1206,8 @@ function taskForm(t) {
   subsState(); $('form', dlg).addEventListener('input', subsState);
   $('#subs', dlg).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); A.subAdd(); } });
 }
-function permForm(p) {
-  sheet(`<div class="top"><h2>${p?.id ? 'Постоянная задача' : 'Новая постоянная задача'}</h2>${closeBtn}</div>
+function permForm(p, pick) {
+  sheet(`<div class="top"><h2>${p?.id ? 'Постоянная задача' : pick ? 'Новая задача' : 'Новая постоянная задача'}</h2>${closeBtn}</div>${pick ? kindSw('perm') : ''}
     ${nameField(p?.name || '', 'Что нужно сделать')}${catField(p?.cat || S.cats[0][0])}${ptsField(p?.pts ?? 10)}<div class="f1"><span>Сделать до</span><input class="in" type="date" name="due" aria-label="Сделать до" value="${p?.due || ''}"><div class="chips" style="margin-top:8px">${[['Завтра', 1], ['Через неделю', 7], ['Через месяц', 30], ['Без срока', '']].map(c => `<button type="button" class="chip" data-a="due" data-d="${c[1] === '' ? '' : shift(S.day.date, c[1])}">${c[0]}</button>`).join('')}</div></div>${noteField(p?.note || '')}
     ${submitBtn(p?.id ? 'Сохранить' : 'Добавить')}${p?.id ? btn('delPerm', 'Удалить задачу', 'bad', `data-id="${p.id}"`) : ''}`,
   f => {
@@ -1204,6 +1217,7 @@ function permForm(p) {
     save(); shut(); render(true);
     if (p && !p.id) toast('Задача добавлена в «Сегодня», заметка осталась');
   });
+  if (pick) $('[name=name]', dlg).focus();
 }
 const parseNum = s => { const n = parseFloat(String(s).replace(',', '.').replace(/[^\d.-]/g, '')); return Number.isFinite(n) ? n : null; };
 function lastVal(tid, before) {
@@ -1308,7 +1322,7 @@ function startView() {
 /* ---------- Actions ---------- */
 const rowId = el => el.closest('[data-id]').dataset.id;
 const A = {
-  tab(el) { if (tab === el.dataset.t) { if (tab === 'notes') $('#draft').focus({ preventScroll: true }); return scrollTo({ top: 0, behavior: REDUCE.matches ? 'instant' : 'smooth' }); } noteQ = ''; tab = el.dataset.t; archMonths = 6; render(); },
+  tab(el) { if (tab === el.dataset.t) { return scrollTo({ top: 0, behavior: REDUCE.matches ? 'instant' : 'smooth' }); } noteQ = ''; tab = el.dataset.t; archMonths = 6; render(); },
   close: shut, settings, reload() { location.reload(); }, browser() { goBrowser = true; render(); },
   zero() { S = blank(); rollover(); save(); tab = 'tmpl'; render(); navigator.storage?.persist?.(); },
   undo() { const f = undoFn; hideToast(); f?.(); },
@@ -1346,6 +1360,11 @@ const A = {
   newTask() { taskForm(); }, editTask(el) { taskForm(tmplOf(rowId(el))); }, toTask(el) { taskForm(tmplOf(el.dataset.id)); },
   delTask(el) { undoable('Удалено из шаблона, в архиве осталось', () => { S.template = S.template.filter(t => t.id !== el.dataset.id); syncToday(); }); },
   part(el) { const g = el.closest('.grp'), o = g.classList.toggle('open'); openPart[g.dataset.p] = o; el.setAttribute('aria-expanded', o); $('.b', g).inert = !o; },
+  kind(el) {
+    if (el.getAttribute('aria-pressed') === 'true') return;
+    const name = $('[name=name]', dlg).value; (el.dataset.k === 'day' ? taskForm : permForm)(null, true);
+    const f = $('[name=name]', dlg); f.value = name; f.focus();
+  },
   pickPart(el) { $$('#parts .chip').forEach(c => c.setAttribute('aria-pressed', c === el)); },
   toggleKey(el) { const o = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', o); $('.box', el).classList.toggle('on', o); },
   due(el) { $('[name=due]', dlg).value = el.dataset.d; },
@@ -1662,44 +1681,53 @@ const Link = (() => {
   };
 })();
 
-/* ---------- Notes ---------- */
-const DRAFT = KEY + '.draft';
-const draft = { get: () => { try { return localStorage.getItem(DRAFT) || ''; } catch (e) { return ''; } }, set: v => { try { v ? localStorage.setItem(DRAFT, v) : localStorage.removeItem(DRAFT); } catch (e) { /* full */ } } };
+/* ---------- Notes ----------
+   The first line of the text is the title, the rest is the body: one text in the sheet, two fields on the screen */
+const headOf = n => n.text.split('\n', 1)[0], bodyOf = n => n.text.slice(headOf(n).length).replace(/^\s*\n/, '');
 let noteQ = '';
 function notesView() {
-  return `<section class="panel"><div class="top"><h1>Заметки</h1>${S.notes.length ? `<span class="num">${S.notes.length}</span>` : ''}</div>
-    <textarea class="in" id="draft" rows="3" maxlength="20000" placeholder="Что пришло в голову?" aria-label="Новая заметка">${esc(draft.get())}</textarea><div style="height:10px"></div>${btn('addNote', 'Сохранить', 'f shine')}</section>
+  return `<section class="panel"><div class="top" style="margin-bottom:-6px"><h1>Заметки</h1>${S.notes.length ? `<span class="num">${S.notes.length}</span>` : ''}</div></section>
     ${S.notes.length > 5 || noteQ ? `<input class="in find" id="find" type="search" enterkeyhint="search" placeholder="Найти в заметках" aria-label="Найти в заметках" value="${esc(noteQ)}">` : ''}
     <div id="notes" class="stack">${notesList()}</div>`;
 }
 function notesList() {
   const q = noteQ.trim().toLowerCase(), list = S.notes.filter(n => !q || n.text.toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
-  if (!list.length) return panel(1, `<div class="note"><strong>${q ? 'Ничего не нашлось' : 'Заметок пока нет'}</strong>${q ? 'Попробуй другое слово.' : 'Запиши мысль выше. Даже если не нажать «Сохранить», черновик останется здесь.'}</div>`);
+  if (!list.length) return panel(1, `<div class="note"><strong>${q ? 'Ничего не нашлось' : 'Заметок пока нет'}</strong>${q ? 'Попробуй другое слово.' : 'Нажми на плюс внизу и запиши мысль, пока не забылась.'}</div>`);
   const g = new Map(), cut = list.slice(0, 200);
   for (const n of cut) { const d = ymd(new Date(n.at)); if (!g.has(d)) g.set(d, []); g.get(d).push(n); }
   const t = ymd(new Date());
-  return [...g].map(([d, a], i) => panel(Math.min(i + 1, 5), `<div class="head"><h2>${d === t ? 'Сегодня' : d === shift(t, -1) ? 'Вчера' : cap(dLong(d))}</h2></div><ul class="list">${a.map(n => `<li class="row"><button class="hit" data-a="openNote" data-id="${n.id}" style="padding-right:18px"><span class="txt thought">${esc(n.text)}</span><span class="num">${hm(n.at)}</span></button></li>`).join('')}</ul>`, 'flush')).join('')
+  return [...g].map(([d, a], i) => panel(Math.min(i + 1, 5), `<div class="head"><h2>${d === t ? 'Сегодня' : d === shift(t, -1) ? 'Вчера' : cap(dLong(d))}</h2></div><ul class="list">${a.map(n => `<li class="row"><button class="hit" data-a="openNote" data-id="${n.id}" style="padding-right:18px"><span class="txt"><strong class="thought">${esc(headOf(n))}</strong></span><span class="num">${hm(n.at)}</span></button></li>`).join('')}</ul>`, 'flush')).join('')
     + (list.length > cut.length ? `<p class="sub">Показаны последние ${cut.length}. Остальные найдутся поиском.</p>` : '');
 }
 function noteSheet(id) {
-  const n = S.notes.find(x => x.id === id); if (!n) return;
-  sheet(`<div class="top"><div><h2>Заметка</h2><span class="sub">${cap(dLong(ymd(new Date(n.at))))}, ${hm(n.at)}${n.ed ? `. Изменена ${dLong(ymd(new Date(n.ed)))}` : ''}</span></div>${closeBtn}</div>
-    <label class="f1"><textarea class="in" id="ntext" data-id="${id}" rows="${Math.min(12, Math.max(4, Math.ceil(n.text.length / 34) + n.text.split('\n').length - 1))}" maxlength="20000" aria-label="Текст заметки">${esc(n.text)}</textarea></label>
-    ${submitBtn('Готово')}${btn('noteTask', 'Сделать постоянной задачей', 'draw', `data-id="${id}"`)}${btn('noteCopy', 'Скопировать текст', 'draw', `data-id="${id}"`)}${btn('delNote', 'Удалить заметку', 'bad', `data-id="${id}"`)}`, () => shut());
+  const n = S.notes.find(x => x.id === id); if (id && !n) return;
+  const body = n ? bodyOf(n) : '';
+  sheet(`<div class="top"><div><h2>${n ? 'Заметка' : 'Новая заметка'}</h2>${n ? `<span class="sub">${cap(dLong(ymd(new Date(n.at))))}, ${hm(n.at)}${n.ed ? `. Изменена ${dLong(ymd(new Date(n.ed)))}` : ''}</span>` : ''}</div>${closeBtn}</div>
+    <input class="in nh" id="nhead" maxlength="1000" placeholder="Заголовок" aria-label="Заголовок" enterkeyhint="next" autocomplete="off" value="${esc(n ? headOf(n) : '')}">
+    <textarea class="in nb" id="ntext" data-id="${id || ''}" rows="${Math.min(14, Math.max(6, Math.ceil(body.length / 34) + body.split('\n').length - 1))}" maxlength="18900" placeholder="Текст заметки" aria-label="Текст заметки">${esc(body)}</textarea>
+    ${submitBtn(n ? 'Готово' : 'Сохранить')}${n ? `${btn('noteTask', 'Сделать постоянной задачей', 'draw', `data-id="${id}"`)}${btn('noteCopy', 'Скопировать текст', 'draw', `data-id="${id}"`)}${btn('delNote', 'Удалить заметку', 'bad', `data-id="${id}"`)}` : ''}`,
+  () => { if (!noteText()) { $('#nhead', dlg).focus(); return toast('Напиши что-нибудь'); } const fresh = !n; shut(); if (fresh) toast('Заметка сохранена'); });
+  if (!n) $('#nhead', dlg).focus();
 }
-/* Edits are kept while typing, there is nothing to lose by closing the sheet */
+const noteText = () => [$('#nhead', dlg).value.replace(/\s+/g, ' ').trim(), $('#ntext', dlg).value.trimEnd().replace(/^\s*\n/, '')].filter(x => x.trim()).join('\n');
+/* Kept while typing, there is nothing to lose by closing the sheet. A new note begins with its first letter */
 function keepNote() {
-  const t = $('#ntext', dlg); if (!t) return;
-  const n = S?.notes.find(x => x.id === t.dataset.id), v = t.value.trim();
-  if (n && v && v !== n.text) { n.text = v; n.ed = Date.now(); save(); }
+  const t = $('#ntext', dlg); if (!t || !S) return;
+  const v = noteText(), n = S.notes.find(x => x.id === t.dataset.id);
+  if (n) {
+    if (!v && t.dataset.fresh) { S.notes = S.notes.filter(x => x !== n); t.dataset.id = ''; save(); }
+    else if (v && v !== n.text) { n.text = v; if (!t.dataset.fresh) n.ed = Date.now(); save(); }
+  } else if (v && !t.dataset.id) { const x = { id: uid(), text: v, at: Date.now(), ed: null }; S.notes.push(x); t.dataset.id = x.id; t.dataset.fresh = 1; noteQ = ''; save(); }
 }
+/* A thought left in the field of an earlier version becomes a note */
+try { const old = (localStorage.getItem(KEY + '.draft') || '').trim(); if (S && old) { S.notes.push({ id: uid(), text: old, at: Date.now(), ed: null }); localStorage.setItem(KEY, JSON.stringify(S)); } if (S) localStorage.removeItem(KEY + '.draft'); } catch (e) { /* storage is off */ }
 let nt;
 document.addEventListener('input', e => {
-  if (e.target.id === 'ntext') { clearTimeout(nt); nt = setTimeout(keepNote, 500); }
-  else if (e.target.id === 'draft') draft.set(e.target.value);
+  if (e.target.matches('#ntext,#nhead')) { clearTimeout(nt); nt = setTimeout(keepNote, 500); }
   else if (e.target.id === 'find') { noteQ = e.target.value; $('#notes').innerHTML = notesList(); }
 });
-dlg.addEventListener('close', () => { if (tab === 'notes' && S && $('#notes')) $('#notes').innerHTML = notesList(); });
+dlg.addEventListener('keydown', e => { if (e.target.id === 'nhead' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const t = $('#ntext', dlg); t.focus(); t.setSelectionRange(0, 0); } });
+dlg.addEventListener('close', () => { if (tab === 'notes' && S && !dlg.open) render(true); });
 async function copyText(text, ok) { try { await navigator.clipboard.writeText(text); toast(ok); } catch (e) { toast('Не получилось скопировать'); } }
 
 Object.assign(A, {
@@ -1707,23 +1735,19 @@ Object.assign(A, {
   tg: Link.tgForm, tgTest(el) { Link.tgSend({ test: true }, 'Отправлено, проверь Telegram', el); }, tgOff(el) { Link.tgSend({ off: true }, 'Напоминание выключено', el); },
   linkNow() { Link.run(true); },
   linkOff() { ask('Отключить таблицу?', 'Данные останутся и в приложении, и в таблице, но новые отметки в таблицу записываться не будут.', 'Отключить', () => { Link.forget(); shut(); render(true); toast('Таблица отключена'); }, true); },
-  addNote() {
-    const t = $('#draft'), v = t.value.trim();
-    if (!v) { t.focus(); return toast('Напиши что-нибудь'); }
-    S.notes.push({ id: uid(), text: v, at: Date.now(), ed: null }); draft.set(''); t.blur(); noteQ = ''; save(); render(true); toast('Заметка сохранена');
-  },
+  add() { if (tab === 'notes') return noteSheet(); if (rollover()) render(); permForm(null, true); },
   openNote(el) { noteSheet(el.dataset.id); },
   delNote(el) { const t = $('#ntext', dlg); t?.remove(); undoable('Заметка удалена', () => { S.notes = S.notes.filter(n => n.id !== el.dataset.id); }); },
-  noteCopy() { copyText($('#ntext', dlg).value, 'Текст скопирован'); },
+  noteCopy() { copyText(noteText(), 'Текст скопирован'); },
   noteTask(el) {
-    keepNote(); const n = S.notes.find(x => x.id === el.dataset.id), one = n.text.replace(/\s+/g, ' '), short = one.length <= 160;
-    permForm({ name: short ? one : one.slice(0, 157).replace(/\s\S*$/, '') + '...', cat: S.cats[0][0], pts: 10, note: short ? '' : n.text });
+    keepNote(); const n = S.notes.find(x => x.id === el.dataset.id), one = headOf(n), short = one.length <= 160;
+    permForm({ name: short ? one : one.slice(0, 157).replace(/\s\S*$/, '') + '...', cat: S.cats[0][0], pts: 10, note: (short ? bodyOf(n) : n.text).slice(0, 5000) });
   },
 });
 
 /* ---------- Life of the page ---------- */
 /* Midnight never closes an open form: the new day starts after it */
-function busy() { return (dlg.open && !$('#lstate', dlg)) || !!$('.drag') || !!document.activeElement?.matches('#draft,#find'); }
+function busy() { return (dlg.open && !$('#lstate', dlg)) || !!$('.drag') || !!document.activeElement?.matches('#find'); }
 function tick() {
   if (!S || dlg.open || busy()) return;
   if (rollover()) { openPart = {}; return render(); }
