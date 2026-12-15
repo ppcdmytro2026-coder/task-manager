@@ -6,11 +6,6 @@
  * @OnlyCurrentDoc
  */
 
-// Потерялись все устройства и код? Выбери вверху resetKey, нажми Run, затем подключи приложение заново по адресу Web app.
-function resetKey() {
-  PropertiesService.getScriptProperties().deleteProperty('KEY');
-}
-
 function doGet() {
   return ContentService.createTextOutput('Скрипт Task Manager работает. Скопируй адрес этой страницы в приложение.');
 }
@@ -222,4 +217,9 @@ function room(sh, need) {
 function safe(s) {
   s = String(s === null || s === undefined ? '' : s);
   return /^[=+\-@']/.test(s) ? "'" + s : s;
+}
+
+// Потерялись все устройства и код? Выбери вверху resetKey, нажми Run, затем подключи приложение заново по адресу Web app.
+function resetKey() {
+  PropertiesService.getScriptProperties().deleteProperty('KEY');
 }
