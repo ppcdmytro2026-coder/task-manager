@@ -25,7 +25,7 @@ function doPost(e) {
   try {
     const props = PropertiesService.getScriptProperties(), known = props.getProperty('KEY');
     if (known ? known !== q.key : !q.claim) return answer({ error: 'key' });
-    if (!(q.app >= 3)) return answer({ error: 'script', text: 'вышла новая версия приложения, обнови страницу два раза' });
+    if (!(q.app >= 4)) return answer({ error: 'script', text: 'вышла новая версия приложения, обнови страницу два раза' });
     const book = SpreadsheetApp.getActiveSpreadsheet(), a = q.tg ? telegram(props, q.tg) : sync(book, q);
     if (!known) props.setProperty('KEY', q.key);
     a.sheet = book.getId();
@@ -148,14 +148,15 @@ function report(all, tz, app) {
   const perm = Object.keys(all).filter(k => k.indexOf('p:') === 0).map(k => all[k]);
   const sum = a => a.reduce((t, x) => t + (Number(x) || 0), 0);
   const got = sum(rows.map(earned)) + sum(perm.filter(p => p.done === day).map(p => p.pts)), max = sum(rows.map(r => r[4]));
-  const main = rows.filter(r => r[7]), left = rows.filter(r => !r[3]), out = [];
+  const main = rows.filter(r => r[7]), left = rows.filter(r => !r[3] && !r[9]), miss = rows.filter(r => r[9] && !r[3]).length, out = [];
   const part = r => (tmpl[r[0]] || {}).part, short = t => t.length > 80 ? t.slice(0, 78).trim() + '...' : t, list = a => a.map(r => '- ' + short(r[1]) + (r[8] ? ': ' + steps(r) : ''));
   out.push('Сегодня ' + got + ' из ' + max + '.' + (main.length ? ' Минимум: ' + main.filter(r => r[3]).length + ' из ' + main.length + (main.every(r => r[3]) ? ', день засчитан.' : '.') : ''));
-  if (rows.length && !left.length) out.push('', 'Все дела сделаны.');
+  if (rows.length && !left.length) out.push('', miss ? 'Открытых дел нет.' : 'Все дела сделаны.');
   const must = left.filter(r => r[7]), rest = left.filter(r => !r[7] && part(r) !== 'm'), am = left.filter(r => !r[7] && part(r) === 'm').length;
   if (must.length) out.push.apply(out, ['', 'Осталось до минимума:'].concat(list(must)));
   if (rest.length) out.push.apply(out, ['', must.length ? 'Еще можно успеть:' : 'Осталось:'].concat(list(rest.slice(0, 8)), rest.length > 8 ? ['и еще ' + (rest.length - 8)] : []));
   if (am) out.push('', 'Утренних дел без отметки: ' + am + '. Если сделал, отметь.');
+  if (miss) out.push('', 'Отмечено невыполненными: ' + miss + '.');
   const days = d => Math.round((Date.parse(d) - Date.parse(day)) / 864e5);
   const due = perm.filter(p => !p.done && p.due && days(p.due) <= 1).sort((a, b) => a.due < b.due ? -1 : 1);
   if (due.length) out.push.apply(out, ['', 'Сроки:'].concat(due.map(p => '- ' + short(p.name) + ': ' + (days(p.due) < 0 ? 'просрочено, дней: ' + -days(p.due) : days(p.due) ? 'завтра' : 'сегодня'))));
@@ -167,7 +168,7 @@ function report(all, tz, app) {
 function show(book, all, keys) {
   const some = p => keys.some(k => k.indexOf(p) === 0), pick = p => Object.keys(all).filter(k => k.indexOf(p) === 0);
   if (some('d:')) {
-    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number', 'Minimum', 'Subtasks'];
+    const head = ['Date', 'Task', 'Category', 'Result', 'Points', 'Notes', 'Possible', 'Number', 'Minimum', 'Subtasks', 'Missed'];
     const sh = page(book, 'App_Days', head), from = keys.filter(k => k.indexOf('d:') === 0).sort()[0].slice(2);
     // Дни идут по порядку, поэтому переписывается только хвост с первой измененной даты
     const last = sh.getLastRow(), dates = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues() : [];
@@ -176,7 +177,7 @@ function show(book, all, keys) {
     const out = [];
     pick('d:').sort().forEach(k => {
       const d = k.slice(2);
-      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], earned(r), safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6], !!r[7], steps(r)]));
+      if (d >= from) all[k].forEach(r => out.push([d, safe(r[1]), safe(r[2]), !!r[3], earned(r), safe(r[5]), r[4] === null ? '' : r[4], r[6] === null ? '' : r[6], !!r[7], steps(r), !!r[9] && !r[3]]));
     });
     fill(sh, n + 2, out, head.length);
   }
